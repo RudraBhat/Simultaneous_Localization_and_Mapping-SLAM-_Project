@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 import time
 from pathlib import Path
 
@@ -13,15 +12,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .fusion import (
-    PoseCorrectionFilter,
     aligned_baseline,
-    marker_measurement_covariance,
     trajectory_errors,
 )
-from .geometry import invert_transform, pose_row
+from .geometry import pose_row
 from .markers import ArucoDetector, MarkerMap, estimate_world_camera_pose
-from .session import Frame, read_frames, read_imu_summary
+from .session import Frame, load_distortion, read_frames, read_imu_summary
 from .time_sync import estimate_time_offset
+from .tracker import OnlineSlamTracker, covariance_from_report
 
 
 def _read_ground_truth(path: Path) -> list[dict[str, float]]:
@@ -33,14 +31,18 @@ def _read_ground_truth(path: Path) -> list[dict[str, float]]:
                 timestamp_ns = int(float(row["time_s"]) * 1e9)
             else:
                 timestamp_ns = int(float(timestamp))
-            rows.append(
-                {
-                    "timestamp_ns": timestamp_ns,
-                    "x": float(row["x"]),
-                    "y": float(row["y"]),
-                    "z": float(row["z"]),
-                }
-            )
+            entry: dict[str, float] = {
+                "timestamp_ns": timestamp_ns,
+                "x": float(row["x"]),
+                "y": float(row["y"]),
+                "z": float(row["z"]),
+            }
+            if all(row.get(k) not in (None, "") for k in ("qx", "qy", "qz", "qw")):
+                entry["qx"] = float(row["qx"])
+                entry["qy"] = float(row["qy"])
+                entry["qz"] = float(row["qz"])
+                entry["qw"] = float(row["qw"])
+            rows.append(entry)
     return rows
 
 
@@ -157,16 +159,7 @@ def process_session(
     marker_map = MarkerMap.load(marker_map_path)
     frames = read_frames(session_dir, calibration_path)
     detector = ArucoDetector(marker_map.dictionary_name)
-    distortion = (
-        np.zeros((5, 1), dtype=float)
-        if calibration_path is None
-        else np.asarray(
-            json.loads(calibration_path.read_text(encoding="utf-8")).get(
-                "distortion", [0, 0, 0, 0, 0]
-            ),
-            dtype=float,
-        ).reshape(-1, 1)
-    )
+    distortion = load_distortion(calibration_path)
 
     measurements: list[np.ndarray | None] = []
     reports: list[dict[str, object]] = []
@@ -222,23 +215,27 @@ def process_session(
             "Check marker_map.json, printed marker IDs, calibration, and lighting."
         )
 
+    anchor_window: list[tuple[int, np.ndarray]] = [
+        (i, m)
+        for i, (frame, m) in enumerate(zip(frames, measurements))
+        if m is not None
+        and frame.tracking_state.upper() == "TRACKING"
+        and (frame.timestamp_ns - frames[anchor_index].timestamp_ns) <= 2_000_000_000
+    ][:15]
+
     world_from_arcore, baseline = aligned_baseline(
         [frame.pose_arcore_cv for frame in frames],
         anchor_index,
         measurements[anchor_index],
+        anchor_observations=anchor_window,
     )
     first_tracking_index = next(
         (i for i, frame in enumerate(frames) if frame.tracking_state.upper() == "TRACKING"),
         anchor_index,
     )
-    filter_state = PoseCorrectionFilter(baseline[first_tracking_index])
+    tracker = OnlineSlamTracker(world_from_arcore=world_from_arcore)
     corrected: list[np.ndarray] = []
     update_rows: list[dict[str, object]] = []
-    previous_index = first_tracking_index
-    previous_timestamp = frames[first_tracking_index].timestamp_ns
-    marker_updates_accepted = 0
-    marker_updates_rejected = 0
-    tracking_gap = False
 
     for index, frame in enumerate(frames):
         measurement = measurements[index]
@@ -247,50 +244,67 @@ def process_session(
             corrected.append(baseline[index].copy())
             update_rows.append(_report_row(frame, report, None, "not initialized"))
             continue
-        if frame.tracking_state.upper() != "TRACKING":
-            corrected.append(filter_state.pose.copy())
-            update_rows.append(_report_row(frame, report, None, "ARCore tracking inactive"))
-            tracking_gap = True
+        if index == first_tracking_index:
+            if first_tracking_index == anchor_index:
+                anchor_cov = covariance_from_report(
+                    measurements[anchor_index], reports[anchor_index]
+                )
+                tracker.initialize_from_pose(
+                    measurements[anchor_index],
+                    frame.pose_arcore_cv,
+                    frame.timestamp_ns,
+                    initial_covariance=anchor_cov,
+                )
+                for mid in report.get("used_ids", []):
+                    tracker.last_seen_marker_frame[int(mid)] = 0
+                tracker.frame_index = 1
+                corrected.append(tracker.filter_state.pose.copy())
+                update_rows.append(
+                    _report_row(
+                        frame,
+                        report,
+                        None,
+                        "initialized from anchor marker",
+                        override_reason=True,
+                    )
+                )
+            else:
+                tracker.initialize_from_pose(
+                    baseline[first_tracking_index],
+                    frame.pose_arcore_cv,
+                    frame.timestamp_ns,
+                )
+                tracker.frame_index = 1
+                corrected.append(tracker.filter_state.pose.copy())
+                update_rows.append(
+                    _report_row(frame, report, None, "no mapped marker")
+                )
             continue
-        relocalized = False
-        if index > first_tracking_index:
-            if tracking_gap:
-                if measurement is not None:
-                    filter_state = PoseCorrectionFilter(measurement)
-                    marker_updates_accepted += 1
-                    relocalized = True
-                tracking_gap = False
-            else:
-                previous_pose = frames[previous_index].pose_arcore_cv
-                current_pose = frame.pose_arcore_cv
-                relative = invert_transform(previous_pose) @ current_pose
-                dt_s = max(0.0, (frame.timestamp_ns - previous_timestamp) / 1e9)
-                delta_distance = float(np.linalg.norm(relative[:3, 3]))
-                delta_angle = float(np.linalg.norm(cv2.Rodrigues(relative[:3, :3])[0]))
-                if delta_distance < 1.5 and delta_angle < math.radians(100):
-                    filter_state.predict(relative, dt_s)
-            previous_index = index
-            previous_timestamp = frame.timestamp_ns
 
-        update = None
-        if measurement is not None and not relocalized:
-            used_count = max(1, len(report.get("used_ids", [])))
-            rms = float(report.get("reprojection_rms_px") or 0.0)
-            covariance = marker_measurement_covariance(
-                measurement,
-                used_count,
-                rms,
-                float(report.get("mean_marker_distance_m") or 0.0),
-            )
-            update = filter_state.update(measurement, covariance)
-            if update.accepted:
-                marker_updates_accepted += 1
-            else:
-                marker_updates_rejected += 1
-        corrected.append(filter_state.pose.copy())
-        update_rows.append(
-            _report_row(frame, report, update, "relocalized from marker" if relocalized else "no mapped marker")
+        step_result = tracker.step(
+            frame.timestamp_ns,
+            frame.tracking_state,
+            frame.pose_arcore_cv,
+            measurement,
+            report,
         )
+        corrected.append(step_result.pose.copy())
+        override = step_result.reason in {
+            "ARCore tracking inactive",
+            "initialized from anchor marker",
+            "relocalized from marker",
+            "rejected by Mahalanobis gate",
+            "tracking resumed without marker; covariance inflated",
+            "skipped large VIO jump; covariance inflated",
+        }
+        update_rows.append(
+            _report_row(frame, report, step_result.update, step_result.reason, override_reason=override)
+        )
+
+    marker_updates_accepted = tracker.marker_updates_accepted
+    marker_updates_rejected = tracker.marker_updates_rejected
+    relocalization_events = tracker.relocalization_events
+    marker_loop_closures = tracker.marker_loop_closures
 
     baseline_rows = [
         pose_row(frame.timestamp_ns, pose, tracking_state=frame.tracking_state)
@@ -311,9 +325,44 @@ def process_session(
     timestamps = np.asarray([frame.timestamp_ns for frame in frames], dtype=np.int64)
     baseline_xyz = np.asarray([pose[:3, 3] for pose in baseline])
     corrected_xyz = np.asarray([pose[:3, 3] for pose in corrected])
+    baseline_rot = np.asarray([pose[:3, :3] for pose in baseline])
+    corrected_rot = np.asarray([pose[:3, :3] for pose in corrected])
     metrics: dict[str, object] = {
-        "baseline": trajectory_errors(timestamps, baseline_xyz, ground_truth),
-        "corrected": trajectory_errors(timestamps, corrected_xyz, ground_truth),
+        "baseline": trajectory_errors(timestamps, baseline_xyz, ground_truth, estimated_rotations=baseline_rot),
+        "corrected": trajectory_errors(
+            timestamps,
+            corrected_xyz,
+            ground_truth,
+            estimated_rotations=corrected_rot,
+            relocalization_events=relocalization_events,
+        ),
+    }
+
+    loop_closure_summary: dict[str, object] = {
+        "marker_reobservation_events": len(marker_loop_closures),
+        "mean_pre_update_position_residual_m": (
+            round(float(np.mean([e["position_residual_m"] for e in marker_loop_closures])), 4)
+            if marker_loop_closures
+            else None
+        ),
+        "mean_pre_update_angle_residual_deg": (
+            round(float(np.mean([e["angle_residual_deg"] for e in marker_loop_closures])), 3)
+            if marker_loop_closures
+            else None
+        ),
+    }
+    relocalization_summary: dict[str, object] = {
+        "events": len(relocalization_events),
+        "mean_relocalization_time_s": (
+            round(float(np.mean([e["relocalization_time_s"] for e in relocalization_events])), 3)
+            if relocalization_events
+            else None
+        ),
+        "max_relocalization_time_s": (
+            round(float(np.max([e["relocalization_time_s"] for e in relocalization_events])), 3)
+            if relocalization_events
+            else None
+        ),
     }
 
     imu_summary = read_imu_summary(session_dir)
@@ -338,9 +387,11 @@ def process_session(
         "estimation_runtime_s": round(estimation_runtime_s, 3),
         "estimation_processing_fps": round(len(frames) / max(estimation_runtime_s, 1e-9), 2),
         "trajectory_metrics": metrics,
+        "loop_closure": loop_closure_summary,
+        "relocalization": relocalization_summary,
         "world_from_arcore": world_from_arcore.tolist(),
         "calibration_source": str(calibration_path) if calibration_path else "ARCore image intrinsics; zero distortion",
-        "note": "Trajectory alignment uses the first valid mapped-marker observation; physical accuracy depends on map survey quality.",
+        "note": "Baseline alignment uses initial mapped-marker observations; physical accuracy depends on map survey quality.",
     }
     (output_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     (output_dir / "time_sync.json").write_text(json.dumps(time_sync, indent=2) + "\n", encoding="utf-8")
@@ -354,7 +405,9 @@ def _report_row(
     report: dict[str, object],
     update,
     fallback_reason: str,
+    override_reason: bool = False,
 ) -> dict[str, object]:
+    reason = fallback_reason if override_reason else (report.get("reason") or fallback_reason)
     return {
         "timestamp_ns": frame.timestamp_ns,
         "detected_ids": ";".join(str(value) for value in report.get("marker_ids", [])),
@@ -368,5 +421,5 @@ def _report_row(
         "mahalanobis": "" if update is None else update.mahalanobis,
         "position_correction_m": "" if update is None else update.position_correction_m,
         "angle_correction_deg": "" if update is None else update.angle_correction_deg,
-        "reason": report.get("reason") or fallback_reason,
+        "reason": reason,
     }

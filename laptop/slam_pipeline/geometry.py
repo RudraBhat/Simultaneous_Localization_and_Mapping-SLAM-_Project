@@ -60,6 +60,46 @@ def apply_pose_error(transform: np.ndarray, error: np.ndarray) -> np.ndarray:
     return updated
 
 
+# ARCore's world frame has +x right, +y gravity-up, -z forward.
+# Canonical z-up room frame has +x right, +y forward on floor, +z up.
+ZUP_FROM_ARCORE_WORLD = np.array(
+    [
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0],
+        [0.0, 1.0, 0.0],
+    ],
+    dtype=float,
+)
+
+
+def gravity_aligned_world_from_arcore(first_camera_pose: np.ndarray) -> np.ndarray:
+    """Build a z-up horizontal-floor world transform from ARCore's gravity-aligned +y up."""
+    cam0_zup_rot = ZUP_FROM_ARCORE_WORLD @ first_camera_pose[:3, :3]
+    fwd = cam0_zup_rot[:, 2]
+    fwd_xy = np.array([fwd[0], fwd[1], 0.0], dtype=float)
+    z_axis = np.array([0.0, 0.0, 1.0], dtype=float)
+
+    if float(np.linalg.norm(fwd_xy)) > 1e-4:
+        y_axis = fwd_xy / float(np.linalg.norm(fwd_xy))
+        x_axis = np.cross(y_axis, z_axis)
+        world_from_zup_rot = np.column_stack([x_axis, y_axis, z_axis]).T
+    else:
+        right = cam0_zup_rot[:, 0]
+        right_xy = np.array([right[0], right[1], 0.0], dtype=float)
+        if float(np.linalg.norm(right_xy)) > 1e-4:
+            x_axis = right_xy / float(np.linalg.norm(right_xy))
+            y_axis = np.cross(z_axis, x_axis)
+            world_from_zup_rot = np.column_stack([x_axis, y_axis, z_axis]).T
+        else:
+            world_from_zup_rot = np.eye(3, dtype=float)
+
+    world_from_arcore_rot = world_from_zup_rot @ ZUP_FROM_ARCORE_WORLD
+    world_from_arcore = np.eye(4, dtype=float)
+    world_from_arcore[:3, :3] = world_from_arcore_rot
+    world_from_arcore[:3, 3] = -world_from_arcore_rot @ first_camera_pose[:3, 3]
+    return world_from_arcore
+
+
 def pose_row(timestamp_ns: int, transform: np.ndarray, **extra: object) -> dict[str, object]:
     q = quaternion_xyzw(transform)
     row: dict[str, object] = {
