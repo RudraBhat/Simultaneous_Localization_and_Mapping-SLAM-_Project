@@ -2,13 +2,11 @@
 
 A course project prototype for Android phone capture and laptop-side ArUco mapping and trajectory correction. The official IE415 handout is retained as Project.pdf.
 
-## System overview
+## System overview (Option A — Phone–Laptop Live Hybrid + Offline Replay)
 
-1. The Android app uses ARCore for camera frames, camera pose, and image intrinsics.
-2. It records raw accelerometer and gyroscope events with their Android timestamps.
-3. The app exports a self-contained ZIP through Android's document picker.
-4. The laptop detects known ArUco tags in the images, estimates camera pose against a surveyed marker map, and corrects the continuous ARCore VIO trajectory with a six-degree-of-freedom error-state EKF.
-5. The laptop saves baseline and corrected trajectories, marker diagnostics, metrics, and a browser-viewable HTML report.
+1. The Android app uses ARCore for camera frames, camera pose, and image intrinsics, and logs raw accelerometer and gyroscope events with their Android timestamps.
+2. **Live Hybrid Mode**: The app streams JPEG frames, ARCore poses, and batched IMU samples over WebSocket (Wi-Fi or USB `adb reverse`) to the laptop FastAPI server, which runs real-time ArUco PnP + 6-DoF EKF fusion, updates a live HTML5 Canvas web dashboard (`http://<laptop>:8000/`), and streams corrected `(x, y, z)` poses back to the phone's live mini-map and `WebView`.
+3. **Offline Replay**: Both live-streamed sessions and on-device recorded ZIP exports use the exact same dataset layout (`frames.csv`, `imu.csv`, `images/`, `manifest.json`) so any run can be inspected, re-processed, and rendered as a self-contained `index.html` evaluation report.
 
 ARCore is the reused visual-inertial baseline. The project code owns the data workflow, marker-map constraints, correction filter, comparisons, and reporting. The markers therefore affect the estimated trajectory; the project does not just draw them over a finished phone path.
 
@@ -67,7 +65,20 @@ Capture at least 8 sharp images with the same phone lens and image mode used in 
 
 The app also stores ARCore CPU-image intrinsics in each frame. If no calibration file is provided, the laptop uses those intrinsics and assumes zero distortion. For final quantitative work, prefer a measured calibration file.
 
-## Process an Android run
+## Live streaming & dashboard (Option A)
+
+Start the laptop live server (with a surveyed map, or omit `--map` for gravity-aligned discovery mode):
+
+    cd laptop
+    python -m slam_pipeline serve --map marker_map.json --out ../work/live_sessions --port 8000
+
+Over USB with ADB debugging enabled, forward port `8000` so the phone can stream to `127.0.0.1:8000`:
+
+    adb reverse tcp:8000 tcp:8000
+
+Or over the same Wi-Fi network, enter `<laptop-lan-ip>:8000` in the app's server field, tap **Stream**, then tap **Start**. View the live 2D trajectory and annotated camera feed in your laptop browser at `http://127.0.0.1:8000/` or directly inside the app via **WebView**. Click **Generate Report** on the dashboard (or **Stop** and run `process` offline) to produce `index.html`, plots, and metrics.
+
+## Process an Android run offline
 
 Copy the exported ZIP to the laptop, then run:
 
@@ -87,11 +98,16 @@ Add --calibration camera_calibration.json if available. Open work/results/run_01
 
 The observation CSV also includes each mapped marker's camera-relative 4x4 pose. See [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) for the schema and [docs/IE415_CONTROL_CONNECTION.md](docs/IE415_CONTROL_CONNECTION.md) for the estimator equations and course connection.
 
-To create an initial persistent map from an exploratory run:
+To create an initial persistent map from an exploratory run (using ARCore's gravity-aligned `+y` vertical to construct a horizontal `x-y` floor with `+z` up):
 
-    python -m slam_pipeline build-map --session ../work/exploration.zip --out marker_map.json --dictionary DICT_4X4_50 --marker-length-m 0.16
+    python -m slam_pipeline build-map --session ../work/exploration.zip --out marker_map.json --dictionary DICT_4X4_50 --marker-length-m 0.16 --calibration camera_calibration.json
 
-That map uses the first tracked camera frame as its origin and inherits its pose uncertainty. For final evaluation, replace or validate it using measured marker positions and orientations.
+That map aligns to ARCore gravity at the first tracked frame. For final evaluation, replace or validate it using measured marker positions and orientations.
+
+To run the automated Python unit and live-server test suite:
+
+    cd laptop
+    pytest -c pyproject.toml tests -v
 
 To run the included synthetic end-to-end example:
 

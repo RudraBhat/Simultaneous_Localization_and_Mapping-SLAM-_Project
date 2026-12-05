@@ -8,6 +8,7 @@ from .calibration import calibrate_chessboard, generate_chessboard
 from .diagnostics import inspect_session
 from .demo import create_synthetic_session
 from .generate_markers import generate_markers
+from .live_server import run_live_server
 from .map_builder import build_map_from_first_run
 from .pipeline import process_session
 from .session import locate_session
@@ -71,10 +72,28 @@ def build_parser() -> argparse.ArgumentParser:
     map_parser.add_argument("--out", type=Path, required=True, help="Output marker-map JSON.")
     map_parser.add_argument("--dictionary", default="DICT_4X4_50")
     map_parser.add_argument("--marker-length-m", type=float, default=0.16)
+    map_parser.add_argument("--calibration", type=Path, help="Optional OpenCV camera calibration JSON.")
 
     demo = subparsers.add_parser("demo", help="Generate and process a synthetic end-to-end example.")
     demo.add_argument("--out", type=Path, required=True, help="Output folder for demo and report.")
     demo.add_argument("--frames", type=int, default=41)
+
+    serve = subparsers.add_parser(
+        "serve",
+        help="Start Option A live FastAPI + WebSocket server for phone streaming and live dashboard.",
+    )
+    serve.add_argument("--host", default="0.0.0.0", help="Bind host (default: 0.0.0.0).")
+    serve.add_argument("--port", type=int, default=8000, help="Listen port (default: 8000).")
+    serve.add_argument(
+        "--out",
+        type=Path,
+        default=Path("../work/live_sessions"),
+        help="Directory to store recorded live sessions and reports.",
+    )
+    serve.add_argument("--map", type=Path, help="Optional JSON surveyed marker map.")
+    serve.add_argument("--calibration", type=Path, help="Optional OpenCV camera calibration JSON.")
+    serve.add_argument("--dictionary", default="DICT_4X4_50", help="ArUco dictionary when --map is omitted.")
+    serve.add_argument("--marker-length-m", type=float, default=0.16, help="Marker edge length (m) when --map is omitted.")
 
     return parser
 
@@ -147,9 +166,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.out,
                 args.dictionary,
                 args.marker_length_m,
+                calibration_path=args.calibration,
             )
             print(f"Wrote {len(marker_map.transforms)} markers to {args.out}")
-            print("The map origin is the first tracked camera frame; survey marker poses for measured accuracy.")
+            print("The map uses a gravity-aligned z-up horizontal floor frame anchored at the first tracked pose; survey marker poses for measured accuracy.")
             return 0
 
         if args.command == "demo":
@@ -159,6 +179,19 @@ def main(argv: list[str] | None = None) -> int:
             summary = process_session(session_dir, map_path, report_dir)
             print(json.dumps(summary, indent=2))
             print("Open " + str(report_dir / "index.html") + " to view the synthetic demo.")
+            return 0
+
+        if args.command == "serve":
+            print(f"Starting IE415 live SLAM server at http://{args.host}:{args.port}/")
+            run_live_server(
+                host=args.host,
+                port=args.port,
+                out_dir=args.out,
+                marker_map_path=args.map,
+                calibration_path=args.calibration,
+                dictionary_name=args.dictionary,
+                marker_length_m=args.marker_length_m,
+            )
             return 0
 
         raise RuntimeError("Unknown command.")
