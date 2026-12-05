@@ -14,6 +14,7 @@ import javax.microedition.khronos.opengles.GL10
 
 class CameraRenderer(
     private val sessionProvider: () -> Session?,
+    private val displayRotationProvider: () -> Int,
     private val frameConsumer: (Frame) -> Unit,
     private val errorConsumer: (String) -> Unit
 ) : android.opengl.GLSurfaceView.Renderer {
@@ -27,15 +28,36 @@ class CameraRenderer(
     private val reportedError = AtomicBoolean(false)
     private var lastErrorNs = 0L
 
+    @Volatile
+    private var viewportWidth = 0
+
+    @Volatile
+    private var viewportHeight = 0
+
+    @Volatile
+    private var viewportChanged = true
+
+    @Volatile
+    private var texCoordsInitialized = false
+
+    fun notifyDisplayChanged() {
+        viewportChanged = true
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         cameraTexture = createExternalTexture()
         program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
         boundSession = null
+        viewportChanged = true
+        texCoordsInitialized = false
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
+        viewportWidth = width
+        viewportHeight = height
+        viewportChanged = true
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -48,17 +70,30 @@ class CameraRenderer(
             if (boundSession !== session) {
                 session.setCameraTextureName(cameraTexture)
                 boundSession = session
+                viewportChanged = true
+                texCoordsInitialized = false
+            }
+            if (viewportChanged && viewportWidth > 0 && viewportHeight > 0) {
+                session.setDisplayGeometry(
+                    displayRotationProvider(),
+                    viewportWidth,
+                    viewportHeight
+                )
+                viewportChanged = false
             }
             val frame = session.update()
-            frame.transformCoordinates2d(
-                Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
-                coordinates,
-                Coordinates2d.TEXTURE_NORMALIZED,
-                textureCoordinates
-            )
-            textureBuffer.position(0)
-            textureBuffer.put(textureCoordinates)
-            textureBuffer.position(0)
+            if (!texCoordsInitialized || frame.hasDisplayGeometryChanged()) {
+                frame.transformCoordinates2d(
+                    Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
+                    coordinates,
+                    Coordinates2d.TEXTURE_NORMALIZED,
+                    textureCoordinates
+                )
+                textureBuffer.position(0)
+                textureBuffer.put(textureCoordinates)
+                textureBuffer.position(0)
+                texCoordsInitialized = true
+            }
             drawCamera()
             reportedError.set(false)
             frameConsumer(frame)

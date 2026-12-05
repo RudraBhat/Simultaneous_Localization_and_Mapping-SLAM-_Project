@@ -27,4 +27,5 @@ android {
 
 dependencies {
     implementation("com.google.ar:core:1.57.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
