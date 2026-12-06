@@ -1,0 +1,72 @@
+{
+  "session": "ie415_live_20261206_211241_847",
+  "frames": 1410,
+  "duration_s": 183.522,
+  "arcore_tracking_rate": 1.0,
+  "marker_observed_frames": 695,
+  "mapped_marker_observation_rate": 0.4929,
+  "first_anchor_frame": 9,
+  "marker_updates_accepted": 147,
+  "marker_updates_rejected": 543,
+  "mapped_markers": 8,
+  "imu": {
+    "samples": 34633,
+    "accelerometer_samples": 17317,
+    "gyroscope_samples": 17316,
+    "duration_s": 183.646811859,
+    "mean_accelerometer_hz": 94.29513000909384,
+    "mean_gyroscope_hz": 94.28968477435288
+  },
+  "time_sync": {
+    "status": "estimated",
+    "imu_timestamp_offset_s": 0.008000000000000451,
+    "correlation": 0.949119451518385,
+    "matched_camera_intervals": 1408,
+    "sign_convention": "Compare gyro(t_camera + offset) with camera angular speed; add offset to camera time to query IMU.",
+    "warning": "Use as a diagnostic estimate only; sensor axes and phone VIO filtering can affect correlation."
+  },
+  "estimation_runtime_s": 13.408,
+  "estimation_processing_fps": 105.16,
+  "trajectory_metrics": {
+    "baseline": {},
+    "corrected": {}
+  },
+  "loop_closure": {
+    "marker_reobservation_events": 22,
+    "mean_pre_update_position_residual_m": 3.422,
+    "mean_pre_update_angle_residual_deg": 52.897
+  },
+  "relocalization": {
+    "events": 0,
+    "mean_relocalization_time_s": null,
+    "max_relocalization_time_s": null
+  },
+  "world_from_arcore": [
+    [
+      0.7800469176528024,
+      -0.00336786083323376,
+      -0.625711965503113,
+      0.19943374253856663
+    ],
+    [
+      -0.625593021367997,
+      0.016028555924805676,
+      -0.7799849081941427,
+      0.05060224191353372
+    ],
+    [
+      0.01265613985470726,
+      0.999865862457746,
+      0.010396115409360696,
+      0.2764431380748319
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "calibration_source": "ARCore image intrinsics; zero distortion",
+  "note": "Baseline alignment uses initial mapped-marker observations; physical accuracy depends on map survey quality."
+}

@@ -1,9 +1,0 @@
-{
-  "format_version": 1,
-  "device": "synthetic demo",
-  "camera_stream": "synthetic perspective-warped ArUco images",
-  "camera_pose": "synthetic drifting VIO pose",
-  "frame_time": "nanoseconds",
-  "imu_time": "nanoseconds",
-  "note": "For software demonstration only; this is not experimental data."
-}
