@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "device": "samsung SM-S928B",
+  "android_release": "17",
+  "camera_stream": "Live streamed ARCore JPEG frames",
+  "camera_pose": "ARCore physical camera pose in the session world frame",
+  "frame_time": "ARCore Frame.timestamp in nanoseconds",
+  "imu_time": "SensorEvent.timestamp in nanoseconds",
+  "imu_axes": "Android sensor coordinate system; accelerometer in m/s^2; gyroscope in rad/s",
+  "images": "images/frame_XXXXXX.jpg",
+  "mode": "option_a_live_hybrid"
+}

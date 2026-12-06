@@ -1,0 +1,10 @@
+{
+  "dictionary": "DICT_4X4_50",
+  "marker_ids": [
+    10,
+    11,
+    12,
+    13
+  ],
+  "print_note": "Print all tags at one measured physical square size."
+}

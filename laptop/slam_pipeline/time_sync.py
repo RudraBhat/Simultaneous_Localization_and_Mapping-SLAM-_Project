@@ -56,23 +56,27 @@ def estimate_time_offset(session_dir: Path, frames: list[Frame]) -> dict[str, ob
     best_score = -1.0
     best_offset = 0.0
     best_count = 0
-    camera_centered = cam_rate - np.mean(cam_rate)
-    camera_norm = float(np.linalg.norm(camera_centered))
     for offset in candidates:
         sample_times = cam_t + offset
         valid = (sample_times >= gyro_t[0]) & (sample_times <= gyro_t[-1])
-        if int(np.sum(valid)) < 12:
+        valid_count = int(np.sum(valid))
+        if valid_count < 12:
+            continue
+        cam_valid = cam_rate[valid]
+        camera_centered = cam_valid - np.mean(cam_valid)
+        camera_norm = float(np.linalg.norm(camera_centered))
+        if camera_norm <= 1e-9:
             continue
         interpolated = np.interp(sample_times[valid], gyro_t, gyro_rate)
         gyro_centered = interpolated - np.mean(interpolated)
         denominator = camera_norm * float(np.linalg.norm(gyro_centered))
         if denominator <= 1e-9:
             continue
-        score = float(camera_centered[valid] @ gyro_centered / denominator)
+        score = float((camera_centered @ gyro_centered) / denominator)
         if score > best_score:
             best_score = score
             best_offset = float(offset)
-            best_count = int(np.sum(valid))
+            best_count = valid_count
 
     if best_score < 0:
         return {"status": "unavailable", "reason": "camera and gyro streams do not overlap"}

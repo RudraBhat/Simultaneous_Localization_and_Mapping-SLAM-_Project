@@ -1,14 +1,15 @@
 package edu.ie415.slam
 
 import android.content.Context
-import android.hardware.SensorEvent
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
+import android.hardware.SensorEvent
 import android.net.Uri
 import android.os.Build
 import com.google.ar.core.Frame
 import com.google.ar.core.exceptions.NotYetAvailableException
+import java.io.BufferedWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -17,15 +18,41 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+data class LiveFramePacket(
+    val timestampNs: Long,
+    val tx: Float,
+    val ty: Float,
+    val tz: Float,
+    val qx: Float,
+    val qy: Float,
+    val qz: Float,
+    val qw: Float,
+    val trackingState: String,
+    val fx: Float,
+    val fy: Float,
+    val cx: Float,
+    val cy: Float,
+    val width: Int,
+    val height: Int,
+    val jpegBytes: ByteArray
+)
+
 class CaptureWriter(
     private val context: Context,
-    private val statusConsumer: (String) -> Unit
+    private val statusConsumer: (String) -> Unit,
+    private val liveFrameConsumer: ((LiveFramePacket) -> Unit)? = null,
+    private val liveImuConsumer: ((Long, String, Float, Float, Float, Int) -> Unit)? = null
 ) {
     @Volatile
     var isRecording: Boolean = false
+        private set
+
+    @Volatile
+    var isStopping: Boolean = false
         private set
 
     @Volatile
@@ -43,44 +70,64 @@ class CaptureWriter(
     var latestSessionDir: File? = null
         private set
 
-    private var framesWriter: java.io.BufferedWriter? = null
-    private var imuWriter: java.io.BufferedWriter? = null
-    private var imageExecutor: ExecutorService? = null
-    private var lastImageTimestampNs = 0L
+    private val lifecycleLock = Any()
+    private val frameWriteLock = Any()
+    private val imuWriteLock = Any()
+    private val inFlightImages = AtomicInteger(0)
 
-    @Synchronized
+    private var framesWriter: BufferedWriter? = null
+    private var imuWriter: BufferedWriter? = null
+    private var imageExecutor: ExecutorService? = null
+    @Volatile
+    private var lastScheduledTimestampNs = 0L
+
     @Throws(java.io.IOException::class)
     fun start() {
-        check(!isRecording) { "A capture is already running." }
-        val runId = java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
-            .format(java.util.Date())
-        val runDir = File(File(context.filesDir, "sessions"), "ie415_$runId")
-        val imagesDir = File(runDir, "images")
-        if (!imagesDir.mkdirs() && !imagesDir.isDirectory) {
-            throw java.io.IOException("Could not create capture directory.")
-        }
+        synchronized(lifecycleLock) {
+            check(!isRecording) { "A capture is already running." }
+            check(!isStopping) { "Previous session is still finishing disk writes." }
 
-        framesWriter = File(runDir, "frames.csv").bufferedWriter()
-        imuWriter = File(runDir, "imu.csv").bufferedWriter()
-        framesWriter?.write(
-            "timestamp_ns,image_file,tx,ty,tz,qx,qy,qz,qw,tracking_state," +
-                "fx,fy,cx,cy,width,height\n"
-        )
-        imuWriter?.write("timestamp_ns,sensor,x,y,z,accuracy\n")
-        imageExecutor = Executors.newSingleThreadExecutor()
-        latestSessionDir = runDir
-        lastImageTimestampNs = 0L
-        frameCount = 0
-        accelerometerSampleCount = 0
-        gyroscopeSampleCount = 0
-        isRecording = true
-        statusConsumer("Recording session " + runId)
+            val runId = java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
+                .format(java.util.Date())
+            val runDir = File(File(context.filesDir, "sessions"), "ie415_$runId")
+            val imagesDir = File(runDir, "images")
+            if (!imagesDir.mkdirs() && !imagesDir.isDirectory) {
+                throw java.io.IOException("Could not create capture directory.")
+            }
+
+            synchronized(frameWriteLock) {
+                framesWriter = File(runDir, "frames.csv").bufferedWriter().apply {
+                    write(
+                        "timestamp_ns,image_file,tx,ty,tz,qx,qy,qz,qw,tracking_state," +
+                            "fx,fy,cx,cy,width,height\n"
+                    )
+                }
+            }
+            synchronized(imuWriteLock) {
+                imuWriter = File(runDir, "imu.csv").bufferedWriter().apply {
+                    write("timestamp_ns,sensor,x,y,z,accuracy\n")
+                }
+            }
+
+            imageExecutor = Executors.newSingleThreadExecutor()
+            latestSessionDir = runDir
+            lastScheduledTimestampNs = 0L
+            inFlightImages.set(0)
+            frameCount = 0
+            accelerometerSampleCount = 0
+            gyroscopeSampleCount = 0
+            isRecording = true
+            statusConsumer("Recording session $runId")
+        }
     }
 
     fun onFrame(frame: Frame) {
         if (!isRecording) return
         val timestamp = frame.timestamp
-        if (lastImageTimestampNs != 0L && timestamp - lastImageTimestampNs < 100_000_000L) return
+        if (lastScheduledTimestampNs != 0L && timestamp - lastScheduledTimestampNs < 100_000_000L) return
+        // Bound concurrent CPU images so ARCore's image pool is never exhausted while offloading NV21/JPEG off GL thread.
+        if (inFlightImages.get() >= 2) return
+        val executor = imageExecutor ?: return
 
         val image = try {
             frame.acquireCameraImage()
@@ -90,59 +137,103 @@ class CaptureWriter(
             return
         }
 
+        val camera = frame.camera
+        val pose = camera.pose
+        val translation = pose.translation
+        val quaternion = pose.rotationQuaternion
+        val trackingState = camera.trackingState.name
+        val intrinsics = camera.imageIntrinsics
+        val focal = intrinsics.focalLength
+        val principal = intrinsics.principalPoint
+        val dimensions = intrinsics.imageDimensions
+
+        lastScheduledTimestampNs = timestamp
+        inFlightImages.incrementAndGet()
+
         try {
-            val nv21 = imageToNv21(image)
-            val width = image.width
-            val height = image.height
-            val camera = frame.camera
-            val pose = camera.pose
-            val translation = pose.translation
-            val quaternion = pose.rotationQuaternion
-            val intrinsics = camera.imageIntrinsics
-            val focal = intrinsics.focalLength
-            val principal = intrinsics.principalPoint
-            val dimensions = intrinsics.imageDimensions
-            val index = frameCount + 1
-            val filename = "frame_%06d.jpg".format(Locale.US, index)
-            val row = listOf(
-                timestamp.toString(),
-                filename,
-                format(translation[0]),
-                format(translation[1]),
-                format(translation[2]),
-                format(quaternion[0]),
-                format(quaternion[1]),
-                format(quaternion[2]),
-                format(quaternion[3]),
-                camera.trackingState.name,
-                format(focal[0]),
-                format(focal[1]),
-                format(principal[0]),
-                format(principal[1]),
-                dimensions[0].toString(),
-                dimensions[1].toString()
-            ).joinToString(",")
+            executor.execute {
+                try {
+                    if (!isRecording) return@execute
+                    val nv21 = imageToNv21(image)
+                    val width = image.width
+                    val height = image.height
+                    image.close()
 
-            synchronized(this) {
-                if (!isRecording) return
-                framesWriter?.write(row)
-                framesWriter?.newLine()
-                framesWriter?.flush()
-                frameCount = index
-                lastImageTimestampNs = timestamp
+                    val jpegBytes = compressNv21ToJpeg(nv21, width, height) ?: return@execute
+                    val runDir = latestSessionDir ?: return@execute
+
+                    val index: Int
+                    val filename: String
+                    val relativeImagePath: String
+                    synchronized(frameWriteLock) {
+                        if (!isRecording) return@execute
+                        index = frameCount + 1
+                        filename = "frame_%06d.jpg".format(Locale.US, index)
+                        relativeImagePath = "images/$filename"
+                        File(runDir, relativeImagePath).writeBytes(jpegBytes)
+                        val row = listOf(
+                            timestamp.toString(),
+                            relativeImagePath,
+                            format(translation[0]),
+                            format(translation[1]),
+                            format(translation[2]),
+                            format(quaternion[0]),
+                            format(quaternion[1]),
+                            format(quaternion[2]),
+                            format(quaternion[3]),
+                            trackingState,
+                            format(focal[0]),
+                            format(focal[1]),
+                            format(principal[0]),
+                            format(principal[1]),
+                            dimensions[0].toString(),
+                            dimensions[1].toString()
+                        ).joinToString(",")
+                        framesWriter?.write(row)
+                        framesWriter?.newLine()
+                        framesWriter?.flush()
+                        frameCount = index
+                    }
+
+                    liveFrameConsumer?.invoke(
+                        LiveFramePacket(
+                            timestampNs = timestamp,
+                            tx = translation[0],
+                            ty = translation[1],
+                            tz = translation[2],
+                            qx = quaternion[0],
+                            qy = quaternion[1],
+                            qz = quaternion[2],
+                            qw = quaternion[3],
+                            trackingState = trackingState,
+                            fx = focal[0],
+                            fy = focal[1],
+                            cx = principal[0],
+                            cy = principal[1],
+                            width = dimensions[0],
+                            height = dimensions[1],
+                            jpegBytes = jpegBytes
+                        )
+                    )
+                } catch (_: Exception) {
+                    // Skip malformed frames while keeping capture resilient.
+                } finally {
+                    try {
+                        image.close()
+                    } catch (_: Exception) {
+                    }
+                    inFlightImages.decrementAndGet()
+                }
             }
-
-            val runDir = latestSessionDir ?: return
-            val target = File(runDir, "images/$filename")
-            imageExecutor?.execute { writeJpeg(nv21, width, height, target) }
         } catch (_: Exception) {
-            // A malformed or unavailable camera frame is skipped; later frames remain usable.
-        } finally {
-            image.close()
+            try {
+                image.close()
+            } catch (_: Exception) {
+            }
+            inFlightImages.decrementAndGet()
         }
     }
 
-    @Synchronized
     fun onSensorSample(event: SensorEvent) {
         if (!isRecording) return
         val label = when (event.sensor.type) {
@@ -150,39 +241,71 @@ class CaptureWriter(
             android.hardware.Sensor.TYPE_GYROSCOPE -> "gyroscope"
             else -> return
         }
+        val x = event.values.getOrElse(0) { 0f }
+        val y = event.values.getOrElse(1) { 0f }
+        val z = event.values.getOrElse(2) { 0f }
+        val accuracy = event.accuracy
         val row = listOf(
             event.timestamp.toString(),
             label,
-            format(event.values.getOrElse(0) { 0f }),
-            format(event.values.getOrElse(1) { 0f }),
-            format(event.values.getOrElse(2) { 0f }),
-            event.accuracy.toString()
+            format(x),
+            format(y),
+            format(z),
+            accuracy.toString()
         ).joinToString(",")
-        imuWriter?.write(row)
-        imuWriter?.newLine()
-        if (label == "accelerometer") {
-            accelerometerSampleCount += 1
-        } else {
-            gyroscopeSampleCount += 1
+
+        synchronized(imuWriteLock) {
+            if (!isRecording) return
+            imuWriter?.write(row)
+            imuWriter?.newLine()
+            if (label == "accelerometer") {
+                accelerometerSampleCount += 1
+            } else {
+                gyroscopeSampleCount += 1
+            }
         }
+        liveImuConsumer?.invoke(event.timestamp, label, x, y, z, accuracy)
     }
 
-    @Synchronized
-    fun stop() {
-        if (!isRecording) return
-        isRecording = false
-        framesWriter?.flush()
-        imuWriter?.flush()
-        framesWriter?.close()
-        imuWriter?.close()
-        framesWriter = null
-        imuWriter = null
+    fun stop(onStopped: (() -> Unit)? = null) {
+        val executorToStop: ExecutorService?
+        val dirToFinalize: File?
+        synchronized(lifecycleLock) {
+            if (!isRecording) {
+                onStopped?.invoke()
+                return
+            }
+            isRecording = false
+            isStopping = true
+            executorToStop = imageExecutor
+            imageExecutor = null
+            dirToFinalize = latestSessionDir
+        }
 
-        imageExecutor?.shutdown()
-        imageExecutor?.awaitTermination(30, TimeUnit.SECONDS)
-        imageExecutor = null
-        latestSessionDir?.let { writeManifest(it) }
-        statusConsumer(latestSessionDescription())
+        statusConsumer("Finalizing session files...")
+        Thread({
+            try {
+                executorToStop?.shutdown()
+                executorToStop?.awaitTermination(30, TimeUnit.SECONDS)
+                synchronized(frameWriteLock) {
+                    framesWriter?.flush()
+                    framesWriter?.close()
+                    framesWriter = null
+                }
+                synchronized(imuWriteLock) {
+                    imuWriter?.flush()
+                    imuWriter?.close()
+                    imuWriter = null
+                }
+                dirToFinalize?.let { writeManifest(it) }
+            } finally {
+                synchronized(lifecycleLock) {
+                    isStopping = false
+                }
+                statusConsumer(latestSessionDescription())
+                onStopped?.invoke()
+            }
+        }, "CaptureStopWorker").start()
     }
 
     fun latestSessionDescription(): String {
@@ -199,7 +322,7 @@ class CaptureWriter(
     @Throws(Exception::class)
     fun exportTo(uri: Uri) {
         val source = latestSessionDir ?: throw IllegalStateException("No completed session is available.")
-        check(!isRecording) { "Stop recording before exporting." }
+        check(!isRecording && !isStopping) { "Wait for recording to finish stopping before exporting." }
         val temporaryZip = File(context.cacheDir, suggestedZipName())
         ZipOutputStream(FileOutputStream(temporaryZip)).use { zip ->
             val root = source.parentFile ?: source
@@ -263,16 +386,14 @@ class CaptureWriter(
         }
     }
 
-    private fun writeJpeg(nv21: ByteArray, width: Int, height: Int, target: File) {
-        try {
-            ByteArrayOutputStream().use { bytes ->
-                val image = YuvImage(nv21, ImageFormat.NV21, width, height, null)
-                if (image.compressToJpeg(Rect(0, 0, width, height), 84, bytes)) {
-                    target.outputStream().use { output -> bytes.writeTo(output) }
-                }
+    private fun compressNv21ToJpeg(nv21: ByteArray, width: Int, height: Int): ByteArray? {
+        return ByteArrayOutputStream().use { bytes ->
+            val yuv = YuvImage(nv21, ImageFormat.NV21, width, height, null)
+            if (yuv.compressToJpeg(Rect(0, 0, width, height), 84, bytes)) {
+                bytes.toByteArray()
+            } else {
+                null
             }
-        } catch (_: Exception) {
-            target.delete()
         }
     }
 

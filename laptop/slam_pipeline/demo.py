@@ -74,7 +74,8 @@ def create_synthetic_session(output_dir: Path, frame_count: int = 41) -> tuple[P
                 "tracking_state", "fx", "fy", "cx", "cy", "width", "height",
             ]
         )
-        truth_writer.writerow(["timestamp_ns", "x", "y", "z"])
+        truth_writer.writerow(["timestamp_ns", "x", "y", "z", "qx", "qy", "qz", "qw"])
+        true_q = Rotation.from_matrix(camera_rotation).as_quat()
         for index, true_x in enumerate(positions):
             timestamp_ns = 1_000_000_000 + index * 100_000_000
             true_pose = np.eye(4, dtype=float)
@@ -138,7 +139,7 @@ def create_synthetic_session(output_dir: Path, frame_count: int = 41) -> tuple[P
                     480,
                 ]
             )
-            truth_writer.writerow([timestamp_ns, true_x, -1.7, 1.2])
+            truth_writer.writerow([timestamp_ns, true_x, -1.7, 1.2, *true_q])
 
     with imu_path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)

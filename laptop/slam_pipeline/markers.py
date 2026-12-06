@@ -114,6 +114,42 @@ def marker_object_corners(size_m: float) -> np.ndarray:
     )
 
 
+def solve_single_marker_ippe(
+    local_corners: np.ndarray,
+    image_corners: np.ndarray,
+    camera_matrix: np.ndarray,
+    distortion: np.ndarray,
+    min_depth_m: float = 0.05,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Solve a single square marker pose with IPPE_SQUARE and cheirality validation."""
+    try:
+        retval, rvecs, tvecs, _ = cv2.solvePnPGeneric(
+            local_corners,
+            image_corners,
+            camera_matrix,
+            distortion,
+            flags=cv2.SOLVEPNP_IPPE_SQUARE,
+        )
+    except cv2.error:
+        return None
+    if not retval or not rvecs:
+        return None
+
+    for rvec, tvec in zip(rvecs, tvecs):
+        rvec_arr = np.asarray(rvec, dtype=float).reshape(3, 1)
+        tvec_arr = np.asarray(tvec, dtype=float).reshape(3, 1)
+        if not (np.all(np.isfinite(rvec_arr)) and np.all(np.isfinite(tvec_arr))):
+            continue
+        rotation_cm, _ = cv2.Rodrigues(rvec_arr)
+        camera_from_marker = np.eye(4, dtype=float)
+        camera_from_marker[:3, :3] = rotation_cm
+        camera_from_marker[:3, 3] = tvec_arr.reshape(3)
+        cam_corners = transform_points(camera_from_marker, local_corners)
+        if np.all(cam_corners[:, 2] > min_depth_m):
+            return camera_from_marker, rvec_arr, tvec_arr
+    return None
+
+
 def estimate_world_camera_pose(
     image: np.ndarray,
     camera_matrix: np.ndarray,
@@ -131,6 +167,7 @@ def estimate_world_camera_pose(
     image_points: list[np.ndarray] = []
     used_ids: list[int] = []
     relative_poses: list[dict[str, object]] = []
+    single_solutions: list[tuple[int, np.ndarray, np.ndarray, np.ndarray]] = []
     local_corners = marker_object_corners(marker_map.marker_length_m)
     for index, marker_id in enumerate(ids_list):
         transform_world_marker = marker_map.transforms.get(marker_id)
@@ -141,33 +178,26 @@ def estimate_world_camera_pose(
         object_points.extend(world_corners)
         image_points.extend(image_corner_set)
         used_ids.append(marker_id)
-        try:
-            solved, marker_rvec, marker_tvec = cv2.solvePnP(
-                local_corners,
-                image_corner_set,
+        solved_single = solve_single_marker_ippe(
+            local_corners,
+            image_corner_set,
+            camera_matrix,
+            distortion,
+        )
+        if solved_single is not None:
+            camera_from_marker, marker_rvec, marker_tvec = solved_single
+            relative_poses.append(
+                {"id": marker_id, "T_camera_marker": camera_from_marker.tolist()}
+            )
+            single_solutions.append((marker_id, camera_from_marker, marker_rvec, marker_tvec))
+            cv2.drawFrameAxes(
+                annotated,
                 camera_matrix,
                 distortion,
-                flags=cv2.SOLVEPNP_IPPE_SQUARE,
+                marker_rvec,
+                marker_tvec,
+                min(0.06, marker_map.marker_length_m * 0.3),
             )
-            if solved:
-                marker_rotation, _ = cv2.Rodrigues(marker_rvec)
-                camera_from_marker = np.eye(4, dtype=float)
-                camera_from_marker[:3, :3] = marker_rotation
-                camera_from_marker[:3, 3] = np.asarray(marker_tvec).reshape(3)
-                relative_poses.append(
-                    {"id": marker_id, "T_camera_marker": camera_from_marker.tolist()}
-                )
-                cv2.drawFrameAxes(
-                    annotated,
-                    camera_matrix,
-                    distortion,
-                    marker_rvec,
-                    marker_tvec,
-                    min(0.06, marker_map.marker_length_m * 0.3),
-                )
-        except cv2.error:
-            # Preserve the multi-marker solve if one diagnostic pose is degenerate.
-            pass
 
     if len(used_ids) == 0:
         return None, {
@@ -181,6 +211,40 @@ def estimate_world_camera_pose(
 
     obj = np.asarray(object_points, dtype=np.float32)
     img = np.asarray(image_points, dtype=np.float32)
+
+    if len(used_ids) == 1:
+        if not single_solutions:
+            return None, {
+                "marker_ids": ids_list,
+                "used_ids": used_ids,
+                "relative_marker_poses": relative_poses,
+                "reprojection_rms_px": "",
+                "inliers": 0,
+                "reason": "solvePnP failed or cheirality check failed",
+            }, annotated
+        marker_id, camera_from_marker, marker_rvec, marker_tvec = single_solutions[0]
+        transform_world_marker = marker_map.transforms[marker_id]
+        transform_world_camera = transform_world_marker @ invert_transform(camera_from_marker)
+        projected, _ = cv2.projectPoints(
+            local_corners, marker_rvec, marker_tvec, camera_matrix, distortion
+        )
+        error = projected.reshape(-1, 2) - img
+        reprojection_rms = float(np.sqrt(np.mean(np.sum(error * error, axis=1))))
+        inlier_count = 4
+        marker_distance = float(
+            np.linalg.norm(transform_world_marker[:3, 3] - transform_world_camera[:3, 3])
+        )
+        report = {
+            "marker_ids": ids_list,
+            "used_ids": used_ids,
+            "relative_marker_poses": relative_poses,
+            "reprojection_rms_px": reprojection_rms,
+            "inliers": inlier_count,
+            "mean_marker_distance_m": marker_distance,
+            "reason": "ok",
+        }
+        return transform_world_camera, report, annotated
+
     try:
         success, rvec, tvec, inliers = cv2.solvePnPRansac(
             obj,
@@ -198,7 +262,7 @@ def estimate_world_camera_pose(
         )
         inliers = np.arange(len(obj), dtype=np.int32).reshape(-1, 1) if success else None
 
-    if not success:
+    if not success or inliers is None or len(inliers) < 4:
         return None, {
             "marker_ids": ids_list,
             "used_ids": used_ids,
@@ -208,19 +272,47 @@ def estimate_world_camera_pose(
             "reason": "solvePnP failed",
         }, annotated
 
+    inlier_idx = inliers.reshape(-1)
+    try:
+        refined_ok, refined_rvec, refined_tvec = cv2.solvePnP(
+            obj[inlier_idx],
+            img[inlier_idx],
+            camera_matrix,
+            distortion,
+            rvec=rvec.copy(),
+            tvec=tvec.copy(),
+            useExtrinsicGuess=True,
+            flags=cv2.SOLVEPNP_ITERATIVE,
+        )
+        if refined_ok:
+            rvec, tvec = refined_rvec, refined_tvec
+    except cv2.error:
+        pass
+
     rotation_camera_world, _ = cv2.Rodrigues(rvec)
     transform_camera_world = np.eye(4, dtype=float)
     transform_camera_world[:3, :3] = rotation_camera_world
     transform_camera_world[:3, 3] = np.asarray(tvec).reshape(3)
-    transform_world_camera = invert_transform(transform_camera_world)
+    cam_inliers = transform_points(transform_camera_world, obj[inlier_idx])
+    if not np.all(np.isfinite(transform_camera_world)) or np.any(cam_inliers[:, 2] <= 0.05):
+        return None, {
+            "marker_ids": ids_list,
+            "used_ids": used_ids,
+            "relative_marker_poses": relative_poses,
+            "reprojection_rms_px": "",
+            "inliers": 0,
+            "reason": "cheirality check failed",
+        }, annotated
 
-    projected, _ = cv2.projectPoints(obj, rvec, tvec, camera_matrix, distortion)
-    error = projected.reshape(-1, 2) - img
+    transform_world_camera = invert_transform(transform_camera_world)
+    projected, _ = cv2.projectPoints(obj[inlier_idx], rvec, tvec, camera_matrix, distortion)
+    error = projected.reshape(-1, 2) - img[inlier_idx]
     reprojection_rms = float(np.sqrt(np.mean(np.sum(error * error, axis=1))))
-    inlier_count = len(inliers) if inliers is not None else len(obj)
+    inlier_count = int(len(inlier_idx))
+    inlier_marker_ids = sorted({used_ids[int(idx // 4)] for idx in inlier_idx})
     marker_distances = [
         float(np.linalg.norm(transform[:3, 3] - transform_world_camera[:3, 3]))
-        for marker_id in used_ids
+        for marker_id in (inlier_marker_ids or used_ids)
         if (transform := marker_map.transforms.get(marker_id)) is not None
     ]
     report = {

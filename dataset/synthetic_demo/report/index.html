@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IE415 SLAM run report</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1c2633}
+h1,h2{color:#12334a}table{border-collapse:collapse;width:100%;margin:1rem 0 2rem}
+th,td{text-align:left;border-bottom:1px solid #d9e0e6;padding:.45rem .7rem}
+th{width:35%;font-weight:600}img{width:100%;height:auto;border:1px solid #d9e0e6;border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>IE415 phone-laptop SLAM run</h1>
+<p>Compare the continuous phone VIO estimate with the estimate corrected by surveyed ArUco markers.</p>
+<table><tr><th>session</th><td>synthetic_session</td></tr><tr><th>frames</th><td>41</td></tr><tr><th>duration_s</th><td>4.0</td></tr><tr><th>arcore_tracking_rate</th><td>1.0</td></tr><tr><th>marker_observed_frames</th><td>41</td></tr><tr><th>mapped_marker_observation_rate</th><td>1.0</td></tr><tr><th>first_anchor_frame</th><td>0</td></tr><tr><th>marker_updates_accepted</th><td>40</td></tr><tr><th>marker_updates_rejected</th><td>0</td></tr><tr><th>mapped_markers</th><td>4</td></tr><tr><th>imu.samples</th><td>820</td></tr><tr><th>imu.accelerometer_samples</th><td>410</td></tr><tr><th>imu.gyroscope_samples</th><td>410</td></tr><tr><th>imu.duration_s</th><td>4.09</td></tr><tr><th>imu.mean_accelerometer_hz</th><td>100.24449877750611</td></tr><tr><th>imu.mean_gyroscope_hz</th><td>100.24449877750611</td></tr><tr><th>time_sync.status</th><td>insufficient_rotation</td></tr><tr><th>time_sync.reason</th><td>turning motion is too small to estimate a camera-to-IMU time offset</td></tr><tr><th>time_sync.gyro_rate_std_rad_s</th><td>0.0</td></tr><tr><th>time_sync.camera_rate_std_rad_s</th><td>0.0</td></tr><tr><th>estimation_runtime_s</th><td>0.268</td></tr><tr><th>estimation_processing_fps</th><td>152.73</td></tr><tr><th>trajectory_metrics.baseline</th><td>{'samples': 41, 'ate_rmse_m': 0.05944767913535547, 'mean_position_error_m': 0.04869065382386209, 'endpoint_error_m': 0.11260942774175178, 'drift_per_m': 0.07408514983009984, 'orientation_rmse_deg': 0.031799385980860996, 'mean_orientation_error_deg': 0.031799385980860996, 'endpoint_orientation_error_deg': 0.031799385980860996, 'loop_closure_position_error_m': 0.14, 'loop_closure_orientation_error_deg': 0.0}</td></tr><tr><th>trajectory_metrics.corrected</th><td>{'samples': 41, 'ate_rmse_m': 0.005600362056499602, 'mean_position_error_m': 0.005364867792277924, 'endpoint_error_m': 0.010005580505727127, 'drift_per_m': 0.006651417598849161, 'orientation_rmse_deg': 0.07483827003107292, 'mean_orientation_error_deg': 0.05113157570094914, 'endpoint_orientation_error_deg': 0.05596505770320062, 'loop_closure_position_error_m': 0.002624028296939808, 'loop_closure_orientation_error_deg': 0.20405337436381948}</td></tr><tr><th>loop_closure.marker_reobservation_events</th><td>1</td></tr><tr><th>loop_closure.mean_pre_update_position_residual_m</th><td>0.0129</td></tr><tr><th>loop_closure.mean_pre_update_angle_residual_deg</th><td>0.113</td></tr><tr><th>relocalization.events</th><td>0</td></tr><tr><th>relocalization.mean_relocalization_time_s</th><td>None</td></tr><tr><th>relocalization.max_relocalization_time_s</th><td>None</td></tr><tr><th>world_from_arcore</th><td>[[0.9999998460467221, -0.0005548932609447998, 4.1444864419934915e-08, -0.028364703327688937], [0.0005548932604513295, 0.9999998459852932, 1.1084213700204784e-05, -0.002510784149338585], [-4.7595413521931915e-08, -1.10841889962778e-05, 0.9999999999385695, -8.18270714542102e-06], [0.0, 0.0, 0.0, 1.0]]</td></tr><tr><th>calibration_source</th><td>ARCore image intrinsics; zero distortion</td></tr><tr><th>note</th><td>Baseline alignment uses initial mapped-marker observations; physical accuracy depends on map survey quality.</td></tr></table>
+<div class="grid">
+<section><h2>Top-down view</h2><img src="trajectory_xy.png" alt="Top-down trajectory comparison"></section>
+<section><h2>3D view</h2><img src="trajectory_3d.png" alt="Three-dimensional trajectory and marker map"></section>
+</div>
+<p>Per-frame outputs are in trajectory_baseline.csv, trajectory_corrected.csv, and marker_observations.csv.</p>
+</body></html>

@@ -1,0 +1,6 @@
+{
+  "status": "insufficient_rotation",
+  "reason": "turning motion is too small to estimate a camera-to-IMU time offset",
+  "gyro_rate_std_rad_s": 0.0,
+  "camera_rate_std_rad_s": 0.0
+}

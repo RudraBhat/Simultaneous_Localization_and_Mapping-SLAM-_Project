@@ -7,9 +7,9 @@ import cv2
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from .geometry import invert_transform
-from .markers import ArucoDetector, MarkerMap, marker_object_corners
-from .session import read_frames
+from .geometry import gravity_aligned_world_from_arcore
+from .markers import ArucoDetector, MarkerMap, marker_object_corners, solve_single_marker_ippe
+from .session import load_distortion, read_frames
 
 
 def build_map_from_first_run(
@@ -17,8 +17,10 @@ def build_map_from_first_run(
     output_path: Path,
     dictionary_name: str = "DICT_4X4_50",
     marker_length_m: float = 0.16,
+    calibration_path: Path | None = None,
 ) -> MarkerMap:
-    frames = read_frames(session_dir)
+    frames = read_frames(session_dir, calibration_path)
+    distortion = load_distortion(calibration_path)
     detector = ArucoDetector(dictionary_name)
     observations: dict[int, list[np.ndarray]] = defaultdict(list)
     object_corners = marker_object_corners(marker_length_m)
@@ -28,7 +30,7 @@ def build_map_from_first_run(
     )
     if first_camera_pose is None:
         raise ValueError("No ARCore-tracked frames were found in this session.")
-    world_from_arcore = invert_transform(first_camera_pose)
+    world_from_arcore = gravity_aligned_world_from_arcore(first_camera_pose)
 
     for frame in frames:
         if frame.tracking_state.upper() != "TRACKING":
@@ -42,19 +44,15 @@ def build_map_from_first_run(
         world_camera = world_from_arcore @ frame.pose_arcore_cv
         for marker_index, marker_id_value in enumerate(ids.flatten()):
             image_points = np.asarray(corners[marker_index], dtype=np.float32).reshape(4, 2)
-            success, rvec, tvec = cv2.solvePnP(
+            solved = solve_single_marker_ippe(
                 object_corners,
                 image_points,
                 frame.camera_matrix,
-                np.zeros((5, 1), dtype=float),
-                flags=cv2.SOLVEPNP_IPPE_SQUARE,
+                distortion,
             )
-            if not success:
+            if solved is None:
                 continue
-            rotation_camera_marker, _ = cv2.Rodrigues(rvec)
-            camera_from_marker = np.eye(4, dtype=float)
-            camera_from_marker[:3, :3] = rotation_camera_marker
-            camera_from_marker[:3, 3] = np.asarray(tvec).reshape(3)
+            camera_from_marker, _, _ = solved
             observations[int(marker_id_value)].append(world_camera @ camera_from_marker)
 
     if not observations:
@@ -73,7 +71,7 @@ def build_map_from_first_run(
         dictionary_name=dictionary_name,
         marker_length_m=marker_length_m,
         transforms=transforms,
-        world_frame="first_tracked_camera_frame",
+        world_frame="gravity_aligned_z_up",
     )
     marker_map.write(output_path)
     return marker_map

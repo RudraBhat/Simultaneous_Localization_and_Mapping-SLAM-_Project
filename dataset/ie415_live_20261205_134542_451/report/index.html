@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IE415 SLAM run report</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1c2633}
+h1,h2{color:#12334a}table{border-collapse:collapse;width:100%;margin:1rem 0 2rem}
+th,td{text-align:left;border-bottom:1px solid #d9e0e6;padding:.45rem .7rem}
+th{width:35%;font-weight:600}img{width:100%;height:auto;border:1px solid #d9e0e6;border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>IE415 phone-laptop SLAM run</h1>
+<p>Compare the continuous phone VIO estimate with the estimate corrected by surveyed ArUco markers.</p>
+<table><tr><th>session</th><td>ie415_live_20261205_134542_451</td></tr><tr><th>frames</th><td>249</td></tr><tr><th>duration_s</th><td>32.053</td></tr><tr><th>arcore_tracking_rate</th><td>1.0</td></tr><tr><th>marker_observed_frames</th><td>96</td></tr><tr><th>mapped_marker_observation_rate</th><td>0.3855</td></tr><tr><th>first_anchor_frame</th><td>0</td></tr><tr><th>marker_updates_accepted</th><td>77</td></tr><tr><th>marker_updates_rejected</th><td>18</td></tr><tr><th>mapped_markers</th><td>2</td></tr><tr><th>imu.samples</th><td>6044</td></tr><tr><th>imu.accelerometer_samples</th><td>3022</td></tr><tr><th>imu.gyroscope_samples</th><td>3022</td></tr><tr><th>imu.duration_s</th><td>32.162011853</td></tr><tr><th>imu.mean_accelerometer_hz</th><td>93.96178366615814</td></tr><tr><th>imu.mean_gyroscope_hz</th><td>93.96178366615814</td></tr><tr><th>time_sync.status</th><td>estimated</td></tr><tr><th>time_sync.imu_timestamp_offset_s</th><td>-0.005999999999999561</td></tr><tr><th>time_sync.correlation</th><td>0.9796116021596253</td></tr><tr><th>time_sync.matched_camera_intervals</th><td>247</td></tr><tr><th>time_sync.sign_convention</th><td>Compare gyro(t_camera + offset) with camera angular speed; add offset to camera time to query IMU.</td></tr><tr><th>time_sync.warning</th><td>Use as a diagnostic estimate only; sensor axes and phone VIO filtering can affect correlation.</td></tr><tr><th>estimation_runtime_s</th><td>1.408</td></tr><tr><th>estimation_processing_fps</th><td>176.82</td></tr><tr><th>trajectory_metrics.baseline</th><td>{}</td></tr><tr><th>trajectory_metrics.corrected</th><td>{}</td></tr><tr><th>loop_closure.marker_reobservation_events</th><td>10</td></tr><tr><th>loop_closure.mean_pre_update_position_residual_m</th><td>0.7716</td></tr><tr><th>loop_closure.mean_pre_update_angle_residual_deg</th><td>25.541</td></tr><tr><th>relocalization.events</th><td>0</td></tr><tr><th>relocalization.mean_relocalization_time_s</th><td>None</td></tr><tr><th>relocalization.max_relocalization_time_s</th><td>None</td></tr><tr><th>world_from_arcore</th><td>[[0.994072606058054, 0.007539926926119635, 0.1084564584840268, 0.035002352123885784], [0.10830835433817104, -0.15522534115278247, -0.9819238228317709, 0.1088483962463589], [0.009431556897238055, 0.9878503140486167, -0.15512189648319513, -0.027795017922373766], [0.0, 0.0, 0.0, 1.0]]</td></tr><tr><th>calibration_source</th><td>ARCore image intrinsics; zero distortion</td></tr><tr><th>note</th><td>Baseline alignment uses initial mapped-marker observations; physical accuracy depends on map survey quality.</td></tr></table>
+<div class="grid">
+<section><h2>Top-down view</h2><img src="trajectory_xy.png" alt="Top-down trajectory comparison"></section>
+<section><h2>3D view</h2><img src="trajectory_3d.png" alt="Three-dimensional trajectory and marker map"></section>
+</div>
+<p>Per-frame outputs are in trajectory_baseline.csv, trajectory_corrected.csv, and marker_observations.csv.</p>
+</body></html>

@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IE415 Live SLAM Dashboard</title>
+<style>
+  :root {
+    --bg: #0d151d;
+    --panel: #14202b;
+    --border: #253646;
+    --text: #e6edf3;
+    --muted: #8fa3b8;
+    --teal: #18c4d1;
+    --gray: #8291a5;
+    --orange: #e07a5f;
+    --green: #3ddc97;
+    --red: #ff6b6b;
+    --amber: #f4b942;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  button, a.btn {
+    background: #1f3344;
+    color: var(--text);
+    border: 1px solid #355169;
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  button:hover, a.btn:hover { background: #29445b; }
+  button.primary { background: #0d6e78; border-color: #18c4d1; }
+  button.primary:hover { background: #108490; }
+  .badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: #233342;
+  }
+  .badge.ok { background: rgba(61, 220, 151, 0.18); color: var(--green); }
+  .badge.warn { background: rgba(244, 185, 66, 0.2); color: var(--amber); }
+  .badge.err { background: rgba(255, 107, 107, 0.2); color: var(--red); }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    min-height: calc(100vh - 58px);
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .card-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .canvas-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 360px;
+    background: #091017;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .stat {
+    background: #0f1923;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem 0.65rem;
+  }
+  .stat .k { font-size: 0.73rem; color: var(--muted); }
+  .stat .v { font-size: 0.98rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .preview-box {
+    background: #091017;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .preview-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: none;
+  }
+  .reason-box {
+    background: #0f1923;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+    word-break: break-word;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:0.6rem;">
+    <h1>IE415 Live Visual-Inertial + ArUco SLAM</h1>
+    <span id="wsBadge" class="badge warn">Connecting...</span>
+    <span id="trackBadge" class="badge">IDLE</span>
+  </div>
+  <div class="controls">
+    <button id="btnAutoFit" class="primary">Auto-Fit: ON</button>
+    <button id="btnNewSession">New Session</button>
+    <button id="btnStopSession">Stop</button>
+    <button id="btnFinalize" class="primary">Generate Report</button>
+    <a id="reportLink" class="btn" href="#" target="_blank" style="display:none;">Open Report</a>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="card">
+    <div class="card-header">
+      <span class="card-title">Top-Down Trajectory &amp; Marker Map (World x-y)</span>
+      <span id="sessionLabel" style="font-size:0.8rem;color:var(--muted);">No active session</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="mapCanvas"></canvas>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--teal);"></i>ArUco EKF Corrected</span>
+      <span><i class="dot" style="background:var(--gray);"></i>ARCore VIO Baseline</span>
+      <span><i class="dot" style="background:var(--orange);"></i>Surveyed Marker</span>
+      <span><i class="dot" style="background:var(--green);"></i>Currently Visible Marker</span>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div class="card-header">
+      <span class="card-title">Live State &amp; Diagnostics</span>
+      <label style="font-size:0.8rem;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="chkPreview" checked> Live Video
+      </label>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat"><div class="k">Position (x, y, z) m</div><div class="v" id="valPose">--</div></div>
+      <div class="stat"><div class="k">Heading (yaw)</div><div class="v" id="valYaw">--</div></div>
+      <div class="stat"><div class="k">Frames / Rate</div><div class="v" id="valFps">0 / 0.0 Hz</div></div>
+      <div class="stat"><div class="k">IMU Samples</div><div class="v" id="valImu">0</div></div>
+      <div class="stat"><div class="k">Visible Markers</div><div class="v" id="valMarkers">none</div></div>
+      <div class="stat"><div class="k">Reproj RMS / Inliers</div><div class="v" id="valRms">--</div></div>
+      <div class="stat"><div class="k">EKF Accepted / Rejected</div><div class="v" id="valUpdates">0 / 0</div></div>
+      <div class="stat"><div class="k">Mahalanobis / Corr</div><div class="v" id="valMaha">--</div></div>
+    </div>
+
+    <div class="reason-box">
+      <strong>Status:</strong> <span id="valReason">Waiting for phone stream...</span>
+    </div>
+
+    <div class="preview-box">
+      <span id="previewPlaceholder">Waiting for annotated camera frames...</span>
+      <img id="previewImg" alt="Annotated live camera feed">
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const canvas = document.getElementById("mapCanvas");
+  const ctx = canvas.getContext("2d");
+  const wsBadge = document.getElementById("wsBadge");
+  const trackBadge = document.getElementById("trackBadge");
+  const sessionLabel = document.getElementById("sessionLabel");
+  const reportLink = document.getElementById("reportLink");
+  const previewImg = document.getElementById("previewImg");
+  const previewPlaceholder = document.getElementById("previewPlaceholder");
+  const chkPreview = document.getElementById("chkPreview");
+
+  let markers = [];
+  let visibleIds = new Set();
+  let pathCorrected = [];
+  let pathBaseline = [];
+  let latestPose = null;
+  let autoFit = true;
+  let viewCenter = { x: 0, y: 0 };
+  let pxPerMeter = 80;
+
+  let dragging = false;
+  let dragLast = { x: 0, y: 0 };
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  window.addEventListener("resize", resizeCanvas);
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    dragLast = { x: e.clientX, y: e.clientY };
+    autoFit = false;
+    document.getElementById("btnAutoFit").textContent = "Auto-Fit: OFF";
+    document.getElementById("btnAutoFit").classList.remove("primary");
+  });
+  window.addEventListener("pointerup", () => { dragging = false; });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - dragLast.x;
+    const dy = e.clientY - dragLast.y;
+    dragLast = { x: e.clientX, y: e.clientY };
+    viewCenter.x -= dx / pxPerMeter;
+    viewCenter.y += dy / pxPerMeter;
+    draw();
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    autoFit = false;
+    document.getElementById("btnAutoFit").textContent = "Auto-Fit: OFF";
+    document.getElementById("btnAutoFit").classList.remove("primary");
+    const factor = e.deltaY < 0 ? 1.15 : 0.87;
+    pxPerMeter = Math.min(400, Math.max(15, pxPerMeter * factor));
+    draw();
+  }, { passive: false });
+
+  document.getElementById("btnAutoFit").addEventListener("click", () => {
+    autoFit = !autoFit;
+    const btn = document.getElementById("btnAutoFit");
+    btn.textContent = autoFit ? "Auto-Fit: ON" : "Auto-Fit: OFF";
+    btn.classList.toggle("primary", autoFit);
+    draw();
+  });
+
+  function updateAutoFit(w, h) {
+    const pts = [];
+    for (const m of markers) pts.push([m.x, m.y]);
+    for (const p of pathCorrected) pts.push([p[0], p[1]]);
+    for (const p of pathBaseline) pts.push([p[0], p[1]]);
+    if (pts.length === 0) {
+      viewCenter = { x: 0, y: 0 };
+      pxPerMeter = 80;
+      return;
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y] of pts) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const spanX = Math.max(1.5, maxX - minX);
+    const spanY = Math.max(1.5, maxY - minY);
+    viewCenter.x = 0.5 * (minX + maxX);
+    viewCenter.y = 0.5 * (minY + maxY);
+    pxPerMeter = Math.min(260, Math.max(20, 0.78 * Math.min(w / spanX, h / spanY)));
+  }
+
+  function toScreen(wx, wy, w, h) {
+    return [
+      w * 0.5 + (wx - viewCenter.x) * pxPerMeter,
+      h * 0.5 - (wy - viewCenter.y) * pxPerMeter,
+    ];
+  }
+
+  function draw() {
+    const w = canvas.clientWidth || 600;
+    const h = canvas.clientHeight || 400;
+    ctx.clearRect(0, 0, w, h);
+    if (autoFit) updateAutoFit(w, h);
+
+    // Metric grid
+    const gridStep = pxPerMeter < 35 ? 2.0 : (pxPerMeter > 150 ? 0.5 : 1.0);
+    const leftW = viewCenter.x - (w * 0.5) / pxPerMeter;
+    const rightW = viewCenter.x + (w * 0.5) / pxPerMeter;
+    const bottomW = viewCenter.y - (h * 0.5) / pxPerMeter;
+    const topW = viewCenter.y + (h * 0.5) / pxPerMeter;
+
+    ctx.strokeStyle = "#172533";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gx = Math.floor(leftW / gridStep) * gridStep; gx <= rightW; gx += gridStep) {
+      const [sx] = toScreen(gx, 0, w, h);
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, h);
+    }
+    for (let gy = Math.floor(bottomW / gridStep) * gridStep; gy <= topW; gy += gridStep) {
+      const [, sy] = toScreen(0, gy, w, h);
+      ctx.moveTo(0, sy);
+      ctx.lineTo(w, sy);
+    }
+    ctx.stroke();
+
+    // World origin crosshair
+    const [ox, oy] = toScreen(0, 0, w, h);
+    ctx.strokeStyle = "#2b4258";
+    ctx.beginPath();
+    ctx.moveTo(ox - 10, oy); ctx.lineTo(ox + 10, oy);
+    ctx.moveTo(ox, oy - 10); ctx.lineTo(ox, oy + 10);
+    ctx.stroke();
+
+    // Baseline trajectory
+    if (pathBaseline.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "#8291a5";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      pathBaseline.forEach((p, idx) => {
+        const [sx, sy] = toScreen(p[0], p[1], w, h);
+        if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Corrected trajectory
+    if (pathCorrected.length > 1) {
+      ctx.strokeStyle = "#18c4d1";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      pathCorrected.forEach((p, idx) => {
+        const [sx, sy] = toScreen(p[0], p[1], w, h);
+        if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+    }
+
+    // Markers
+    ctx.font = "12px system-ui, sans-serif";
+    for (const m of markers) {
+      const [sx, sy] = toScreen(m.x, m.y, w, h);
+      const active = visibleIds.has(m.id);
+      ctx.fillStyle = active ? "#3ddc97" : "#e07a5f";
+      ctx.strokeStyle = "#091017";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(sx - 6, sy - 6, 12, 12);
+      ctx.strokeRect(sx - 6, sy - 6, 12, 12);
+      ctx.fillStyle = active ? "#a8ffda" : "#e6edf3";
+      ctx.fillText("M" + m.id, sx + 9, sy + 4);
+    }
+
+    // Current pose arrow
+    if (latestPose) {
+      const [px, py] = toScreen(latestPose.x, latestPose.y, w, h);
+      const yawRad = (latestPose.yaw_deg || 0) * Math.PI / 180;
+      ctx.save();
+      ctx.translate(px, py);
+      // Canvas y points down; world +y points up
+      ctx.rotate(-yawRad);
+      ctx.fillStyle = "#18c4d1";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-8, -7);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-8, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Scale bar
+    const barPx = gridStep * pxPerMeter;
+    ctx.fillStyle = "rgba(13, 21, 29, 0.78)";
+    ctx.fillRect(12, h - 34, barPx + 24, 22);
+    ctx.strokeStyle = "#e6edf3";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, h - 20);
+    ctx.lineTo(20 + barPx, h - 20);
+    ctx.stroke();
+    ctx.fillStyle = "#e6edf3";
+    ctx.fillText(gridStep.toFixed(1) + " m", 24 + barPx - 24, h - 24);
+  }
+
+  function applyState(msg) {
+    if (msg.markers) markers = msg.markers;
+    if (msg.path_corrected) pathCorrected = msg.path_corrected;
+    if (msg.path_baseline) pathBaseline = msg.path_baseline;
+    if (msg.point_corrected) pathCorrected.push(msg.point_corrected);
+    if (msg.point_baseline) pathBaseline.push(msg.point_baseline);
+
+    visibleIds = new Set(msg.visible_marker_ids || []);
+    if (msg.corrected_pose !== undefined) latestPose = msg.corrected_pose;
+
+    sessionLabel.textContent = msg.session_id
+      ? `${msg.session_id} (${msg.recording ? "LIVE" : "STOPPED"})`
+      : "No active session";
+
+    const st = msg.tracking_state || "IDLE";
+    trackBadge.textContent = st;
+    trackBadge.className = "badge " + (st === "TRACKING" ? "ok" : (st === "IDLE" ? "" : "warn"));
+
+    if (latestPose) {
+      document.getElementById("valPose").textContent =
+        `${latestPose.x.toFixed(2)}, ${latestPose.y.toFixed(2)}, ${latestPose.z.toFixed(2)}`;
+      document.getElementById("valYaw").textContent = `${latestPose.yaw_deg.toFixed(1)}°`;
+    } else {
+      document.getElementById("valPose").textContent = "--";
+      document.getElementById("valYaw").textContent = "--";
+    }
+
+    document.getElementById("valFps").textContent = `${msg.frame_count || 0} / ${(msg.fps || 0).toFixed(1)} Hz`;
+    document.getElementById("valImu").textContent = String(msg.imu_count || 0);
+    const vis = (msg.visible_marker_ids || []).join(", ");
+    document.getElementById("valMarkers").textContent = vis || "none";
+    document.getElementById("valRms").textContent =
+      msg.reprojection_rms_px !== "" && msg.reprojection_rms_px !== undefined && msg.reprojection_rms_px !== null
+        ? `${Number(msg.reprojection_rms_px).toFixed(2)} px / ${msg.inliers || 0}`
+        : `-- / ${msg.inliers || 0}`;
+    document.getElementById("valUpdates").textContent =
+      `${msg.accepted_updates || 0} / ${msg.rejected_updates || 0}`;
+    document.getElementById("valMaha").textContent =
+      msg.mahalanobis !== null && msg.mahalanobis !== undefined && msg.mahalanobis !== ""
+        ? `${Number(msg.mahalanobis).toFixed(2)} | ${(msg.position_correction_m || 0).toFixed(3)} m`
+        : "--";
+    document.getElementById("valReason").textContent = msg.reason || "Running";
+
+    if (chkPreview.checked && msg.annotated_jpeg_b64) {
+      previewImg.src = "data:image/jpeg;base64," + msg.annotated_jpeg_b64;
+      previewImg.style.display = "block";
+      previewPlaceholder.style.display = "none";
+    }
+    draw();
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws/dashboard`);
+    ws.onopen = () => {
+      wsBadge.textContent = "Connected";
+      wsBadge.className = "badge ok";
+    };
+    ws.onmessage = (ev) => {
+      try {
+        applyState(JSON.parse(ev.data));
+      } catch (_) {}
+    };
+    ws.onclose = () => {
+      wsBadge.textContent = "Reconnecting...";
+      wsBadge.className = "badge err";
+      setTimeout(connectWs, 1200);
+    };
+  }
+
+  async function postJson(url) {
+    const res = await fetch(url, { method: "POST" });
+    return await res.json();
+  }
+
+  document.getElementById("btnNewSession").addEventListener("click", async () => {
+    reportLink.style.display = "none";
+    const data = await postJson("/api/session/start");
+    pathCorrected = [];
+    pathBaseline = [];
+    latestPose = null;
+    applyState(data);
+  });
+
+  document.getElementById("btnStopSession").addEventListener("click", async () => {
+    const data = await postJson("/api/session/stop");
+    applyState(data);
+  });
+
+  document.getElementById("btnFinalize").addEventListener("click", async () => {
+    document.getElementById("valReason").textContent = "Generating offline report...";
+    try {
+      const res = await fetch("/api/session/finalize", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.report_url) {
+        reportLink.href = data.report_url;
+        reportLink.style.display = "inline-block";
+        document.getElementById("valReason").textContent = "Offline report ready.";
+      } else {
+        document.getElementById("valReason").textContent = data.detail || "Report generation failed.";
+      }
+    } catch (err) {
+      document.getElementById("valReason").textContent = String(err);
+    }
+  });
+
+  resizeCanvas();
+  connectWs();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+marker_id,dictionary,black_square_edge_m,source_session,world_frame,center_x_m,center_y_m,center_z_m,notes
+10,DICT_4X4_50,0.16,ie415_live_20261205_134542_451,gravity_aligned_z_up,-0.0104,0.3463,0.0113,Primary displayed marker (94 detections)
+11,DICT_4X4_50,0.16,ie415_live_20261205_152308_673,gravity_aligned_z_up,-0.0356,0.4836,-0.0249,Primary displayed marker (45 detections)
+11,DICT_4X4_50,0.16,ie415_live_20261205_153243_347,gravity_aligned_z_up,-0.0322,0.3640,0.0313,Primary displayed marker (66 detections)
+17,DICT_4X4_50,0.16,ie415_live_20261205_134542_451,gravity_aligned_z_up,0.3905,2.8880,-2.0188,Spurious clutter detection (4 frames) - filtered by Mahalanobis gate
+37,DICT_4X4_50,0.16,ie415_live_20261205_153243_347,gravity_aligned_z_up,0.0257,0.9647,0.3582,Spurious clutter detection (2 frames) - filtered by Mahalanobis gate
