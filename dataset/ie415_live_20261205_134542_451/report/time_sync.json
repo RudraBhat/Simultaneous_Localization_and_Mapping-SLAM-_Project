@@ -1,0 +1,8 @@
+{
+  "status": "estimated",
+  "imu_timestamp_offset_s": -0.005999999999999561,
+  "correlation": 0.9796116021596253,
+  "matched_camera_intervals": 247,
+  "sign_convention": "Compare gyro(t_camera + offset) with camera angular speed; add offset to camera time to query IMU.",
+  "warning": "Use as a diagnostic estimate only; sensor axes and phone VIO filtering can affect correlation."
+}

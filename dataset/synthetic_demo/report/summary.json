@@ -1,0 +1,92 @@
+{
+  "session": "synthetic_session",
+  "frames": 41,
+  "duration_s": 4.0,
+  "arcore_tracking_rate": 1.0,
+  "marker_observed_frames": 41,
+  "mapped_marker_observation_rate": 1.0,
+  "first_anchor_frame": 0,
+  "marker_updates_accepted": 40,
+  "marker_updates_rejected": 0,
+  "mapped_markers": 4,
+  "imu": {
+    "samples": 820,
+    "accelerometer_samples": 410,
+    "gyroscope_samples": 410,
+    "duration_s": 4.09,
+    "mean_accelerometer_hz": 100.24449877750611,
+    "mean_gyroscope_hz": 100.24449877750611
+  },
+  "time_sync": {
+    "status": "insufficient_rotation",
+    "reason": "turning motion is too small to estimate a camera-to-IMU time offset",
+    "gyro_rate_std_rad_s": 0.0,
+    "camera_rate_std_rad_s": 0.0
+  },
+  "estimation_runtime_s": 0.268,
+  "estimation_processing_fps": 152.73,
+  "trajectory_metrics": {
+    "baseline": {
+      "samples": 41,
+      "ate_rmse_m": 0.05944767913535547,
+      "mean_position_error_m": 0.04869065382386209,
+      "endpoint_error_m": 0.11260942774175178,
+      "drift_per_m": 0.07408514983009984,
+      "orientation_rmse_deg": 0.031799385980860996,
+      "mean_orientation_error_deg": 0.031799385980860996,
+      "endpoint_orientation_error_deg": 0.031799385980860996,
+      "loop_closure_position_error_m": 0.14,
+      "loop_closure_orientation_error_deg": 0.0
+    },
+    "corrected": {
+      "samples": 41,
+      "ate_rmse_m": 0.005600362056499602,
+      "mean_position_error_m": 0.005364867792277924,
+      "endpoint_error_m": 0.010005580505727127,
+      "drift_per_m": 0.006651417598849161,
+      "orientation_rmse_deg": 0.07483827003107292,
+      "mean_orientation_error_deg": 0.05113157570094914,
+      "endpoint_orientation_error_deg": 0.05596505770320062,
+      "loop_closure_position_error_m": 0.002624028296939808,
+      "loop_closure_orientation_error_deg": 0.20405337436381948
+    }
+  },
+  "loop_closure": {
+    "marker_reobservation_events": 1,
+    "mean_pre_update_position_residual_m": 0.0129,
+    "mean_pre_update_angle_residual_deg": 0.113
+  },
+  "relocalization": {
+    "events": 0,
+    "mean_relocalization_time_s": null,
+    "max_relocalization_time_s": null
+  },
+  "world_from_arcore": [
+    [
+      0.9999998460467221,
+      -0.0005548932609447998,
+      4.1444864419934915e-08,
+      -0.028364703327688937
+    ],
+    [
+      0.0005548932604513295,
+      0.9999998459852932,
+      1.1084213700204784e-05,
+      -0.002510784149338585
+    ],
+    [
+      -4.7595413521931915e-08,
+      -1.10841889962778e-05,
+      0.9999999999385695,
+      -8.18270714542102e-06
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "calibration_source": "ARCore image intrinsics; zero distortion",
+  "note": "Baseline alignment uses initial mapped-marker observations; physical accuracy depends on map survey quality."
+}
