@@ -1,6 +1,18 @@
-# IE415 phone-laptop visual-inertial SLAM
+# IE415 Phone-Laptop Visual-Inertial SLAM
 
 A course project prototype for Android phone capture and laptop-side ArUco mapping and trajectory correction. The official IE415 handout is retained as Project.pdf.
+
+## Problem statement
+
+A person carries a smartphone through an indoor room containing approximately six to ten fixed ArUco markers. The sensing platform acquires camera images and inertial measurements while moving. The system must estimate a continuous trajectory, detect unique marker IDs, estimate marker poses relative to the camera, create or reuse a map of marker poses, and display the estimated trajectory in the same coordinate frame as that map.
+
+ArUco markers may serve as:
+1. Landmarks: their poses are initially unknown and estimated from observations.
+2. Anchors: surveyed marker poses connect the estimate to a room coordinate frame.
+3. Loop-closure identifiers: repeated detections of the same unique marker create re-observation constraints.
+4. Relocalization references: a previously saved marker map is used during a later recording.
+
+Markers support the continuous estimator; they do not replace it. During marker-free intervals, the trajectory must continue using the phone’s visual–inertial tracking
 
 ## System overview
 
