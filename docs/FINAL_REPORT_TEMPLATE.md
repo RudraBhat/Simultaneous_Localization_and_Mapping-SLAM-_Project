@@ -1,6 +1,6 @@
 # IE415 Visual–Inertial SLAM with Fiducial Landmark Anchors
 
-> Working template. Replace every bracketed instruction with measured project information. Do not report synthetic-demo values as physical results.
+> Working report outline template. For the completed project technical report with all real-device measurements and analysis, see [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md).
 
 ## Abstract
 
