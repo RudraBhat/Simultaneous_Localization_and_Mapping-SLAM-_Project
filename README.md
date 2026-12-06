@@ -1,6 +1,20 @@
-# IE415 phone-laptop visual-inertial SLAM
+# IE415 Visual–Inertial SLAM with Fiducial Landmark Anchors
 
-A course project prototype for Android phone capture and laptop-side ArUco mapping and trajectory correction. The official IE415 handout is retained as Project.pdf.
+A course project prototype for Android phone capture and laptop-side ArUco mapping, 6-DoF EKF trajectory correction, and quantitative evaluation. The official IE415 handout is retained as [Project.pdf](Project.pdf).
+
+**Team:** Rudra Bhatt (`202401461`), Marm Bhatt (`202401408`), Bhupendra Kumar (`202621007`)
+
+## Deliverables (IE415 Section 11)
+
+| # | Deliverable | Location |
+|---|---|---|
+| 1 | **Proposal** | [docs/PROPOSAL.md](docs/PROPOSAL.md) |
+| 2 | **System design document** | [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) |
+| 3 | **Working prototype** | [android-app/](android-app/) ([prebuilt APK](android-app/releases/IE415_SLAM_Capture-debug.apk)) & [laptop/slam_pipeline/](laptop/slam_pipeline/) |
+| 4 | **Source code & build instructions** | This `README.md`, [android-app/](android-app/), and [laptop/](laptop/) |
+| 5 | **Recorded datasets & metadata** | [dataset/](dataset/) (3 real `SM-S928B` runs + reports, [experiment_log.csv](dataset/experiment_log.csv), synthetic benchmark) |
+| 6 | **Technical report** | [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md) |
+| 8 | **Final presentation** | [IE415_SLAM_Presentation.pptx](IE415_SLAM_Presentation.pptx) |
 
 ## System overview (Option A — Phone–Laptop Live Hybrid + Offline Replay)
 
@@ -80,13 +94,13 @@ Or over the same Wi-Fi network, enter `<laptop-lan-ip>:8000` in the app's server
 
 ## Process an Android run offline
 
-Copy the exported ZIP to the laptop, then run:
+Copy the exported ZIP to the laptop (or replay a curated recording from `dataset/`), then run:
 
-    python -m slam_pipeline process --session ../work/ie415_session.zip --map marker_map.json --out ../work/results/run_01
+    python -m slam_pipeline process --session ../dataset/ie415_live_20261205_153243_347 --map ../dataset/ie415_live_20261205_153243_347/discovered_marker_map.json --out ../work/results/run_01
 
 Before processing, check the capture for missing images, tracking loss, timestamp ordering, sensor sample counts, and camera rate:
 
-    python -m slam_pipeline inspect --session ../work/ie415_session.zip
+    python -m slam_pipeline inspect --session ../dataset/ie415_live_20261205_153243_347
 
 Add --calibration camera_calibration.json if available. Open work/results/run_01/index.html for the report. The output includes:
 
