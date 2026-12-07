@@ -30,4 +30,4 @@ Use this before collecting a real dataset. Keep the same camera lens, resolution
 - [ ] Save the ZIP, map, calibration, ground-truth file, experiment notes, and output report together.
 - [ ] Repeat for the simple path, marker-loss path, closed loop, repeat run, and selected difficult condition.
 
-Do not describe synthetic-demo metrics as physical accuracy. A time-offset estimate is only diagnostic; validate its sign and size against real capture behavior before relying on it.
+A time-offset estimate is diagnostic; validate its sign and correlation against real capture behavior before relying on it.

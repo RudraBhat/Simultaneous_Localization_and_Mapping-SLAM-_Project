@@ -1,6 +1,12 @@
 marker_id,dictionary,black_square_edge_m,source_session,world_frame,center_x_m,center_y_m,center_z_m,notes
-10,DICT_4X4_50,0.16,ie415_live_20261205_134542_451,gravity_aligned_z_up,-0.0104,0.3463,0.0113,Primary displayed marker (94 detections)
-11,DICT_4X4_50,0.16,ie415_live_20261205_152308_673,gravity_aligned_z_up,-0.0356,0.4836,-0.0249,Primary displayed marker (45 detections)
-11,DICT_4X4_50,0.16,ie415_live_20261205_153243_347,gravity_aligned_z_up,-0.0322,0.3640,0.0313,Primary displayed marker (66 detections)
-17,DICT_4X4_50,0.16,ie415_live_20261205_134542_451,gravity_aligned_z_up,0.3905,2.8880,-2.0188,Spurious clutter detection (4 frames) - filtered by Mahalanobis gate
-37,DICT_4X4_50,0.16,ie415_live_20261205_153243_347,gravity_aligned_z_up,0.0257,0.9647,0.3582,Spurious clutter detection (2 frames) - filtered by Mahalanobis gate
+10,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-0.3835,0.7202,0.1007,8-marker room wall/cabinet tag (used in Test1; 22 frames)
+11,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-5.0513,0.7181,0.0942,8-marker room wall/cabinet tag (used in Test1; 29 frames)
+12,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-7.8084,-0.9471,0.0052,8-marker room wall tag (used in Test1; 38 frames)
+13,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-7.8138,-4.4736,0.0183,8-marker room wall tag (used in Test1; 35 frames)
+14,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-5.9287,-7.3129,0.2632,8-marker room wall tag (used in Test1; 31 frames)
+15,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,-2.0890,-6.6712,0.1280,8-marker room wall tag (used in Test1; 26 frames)
+16,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,0.8071,-6.5496,0.1211,8-marker room wall tag (used in Test1; 23 frames)
+17,DICT_4X4_50,0.207,room_map_8markers.json,gravity_aligned_z_up,3.9842,-6.5030,0.1081,8-marker room wall tag (used in Test1; 34 frames)
+10,DICT_4X4_50,0.16,ie415_live_20261205_134542_451,gravity_aligned_z_up,-0.0104,0.3463,0.0113,Desk validation run R1 primary marker (94 detections)
+11,DICT_4X4_50,0.16,ie415_live_20261205_152308_673,gravity_aligned_z_up,-0.0356,0.4836,-0.0249,Desk validation run R2 primary marker (45 detections)
+11,DICT_4X4_50,0.16,ie415_live_20261205_153243_347,gravity_aligned_z_up,-0.0322,0.3640,0.0313,Desk validation run R3 primary marker (66 detections)

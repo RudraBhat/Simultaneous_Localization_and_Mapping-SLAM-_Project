@@ -63,7 +63,7 @@ We implement **Option A: Phone–Laptop Live Hybrid + Offline Replay**, combinin
 
 ### Component Attribution (Permitted Use of Existing Libraries)
 - **Reused external libraries:** Google ARCore (internal camera–IMU calibration and continuous VIO pose stream), OpenCV (`cv2.aruco`, `solvePnPGeneric`/`solvePnPRansac`, `calibrateCamera`), SciPy (`Rotation`, `Slerp`), FastAPI/Uvicorn.
-- **Project-owned implementation:** Android ARCore/IMU capture app, WebSocket streaming client and live mini-map, `SE(3)` basis conversions and gravity-aligned world initialization, single/multi-marker PnP + cheirality pipeline, 6-DoF error-state EKF with analytical Jacobian and Mahalanobis gating, tracking-loss relocalization and loop-closure tracking, camera–IMU time-offset diagnostic, live web dashboard, synthetic ground-truth benchmark, and evaluation report generator.
+- **Project-owned implementation:** Android ARCore/IMU capture app, WebSocket streaming client and live mini-map, `SE(3)` basis conversions and gravity-aligned world initialization, single/multi-marker PnP + cheirality pipeline, 6-DoF error-state EKF with analytical Jacobian and Mahalanobis gating, tracking-loss relocalization and loop-closure tracking, camera–IMU time-offset diagnostic, live web dashboard, and evaluation report generator.
 
 ---
 
@@ -73,7 +73,7 @@ We implement **Option A: Phone–Laptop Live Hybrid + Offline Replay**, combinin
 |---|---|---|
 | **Rudra Bhatt** | `202401461` | Android sensing app (`MainActivity.kt`, `CameraRenderer.kt`, `CaptureWriter.kt`), ARCore session lifecycle, IMU logging, ZIP export, APK packaging, and mobile UI/mini-map integration |
 | **Marm Bhatt** | `202401408` | System architecture, coordinate-frame conversions (`geometry.py`), ArUco PnP & cheirality pipeline (`markers.py`), 6-DoF error-state EKF & gating (`fusion.py`, `tracker.py`), FastAPI live server (`live_server.py`), and `LiveStreamClient.kt` |
-| **Bhupendra Kumar** | `202621007` | Camera calibration & time-sync diagnostics (`calibration.py`, `time_sync.py`, `diagnostics.py`), automated `pytest` verification, synthetic benchmark (`demo.py`), real-device experiment execution, technical documentation, and presentation |
+| **Bhupendra Kumar** | `202621007` | Camera calibration & time-sync diagnostics (`calibration.py`, `time_sync.py`, `diagnostics.py`), automated `pytest` verification, real-device experiment execution (`Discovery_run`, `Test1`, `R1–R3`), demonstration recording, technical documentation, and presentation |
 
 ---
 
@@ -86,5 +86,5 @@ We implement **Option A: Phone–Laptop Live Hybrid + Offline Replay**, combinin
 | **M3** | ArUco `DICT_4X4_50` detection, `IPPE_SQUARE` & multi-marker RANSAC PnP, cheirality checks | Completed |
 | **M4** | Continuous ARCore VIO stream integration, camera-basis transform, anchor-aligned baseline | Completed |
 | **M5** | Map builder (`gravity_aligned_z_up`), repeated landmark tracking, live canvas UI & HTML report | Completed |
-| **M6** | 6-DoF EKF drift correction, $\chi^2$ gating, relocalization, synthetic & real-device evaluation | Completed |
-| **M7** | Final deliverables: proposal, system design doc, curated dataset, technical report, presentation | Completed |
+| **M6** | 6-DoF EKF drift correction, $\chi^2$ gating, relocalization, real-device 8-marker room & desk evaluation | Completed |
+| **M7** | Final deliverables: proposal, system design doc, curated real-device datasets, technical report, demo videos, presentation | Completed |

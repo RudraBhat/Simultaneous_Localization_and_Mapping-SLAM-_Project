@@ -27,9 +27,21 @@ Markers support the continuous estimator; they do not replace it. During marker-
 | 2 | **System design document** | [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) |
 | 3 | **Working prototype** | [android-app/](android-app/) ([prebuilt APK](android-app/releases/IE415_SLAM_Capture-debug.apk)) & [laptop/slam_pipeline/](laptop/slam_pipeline/) |
 | 4 | **Source code & build instructions** | This `README.md`, [android-app/](android-app/), and [laptop/](laptop/) |
-| 5 | **Recorded datasets & metadata** | [dataset/](dataset/) (3 real `SM-S928B` runs + reports, [experiment_log.csv](dataset/experiment_log.csv), synthetic benchmark) |
+| 5 | **Recorded datasets & metadata** | [dataset/](dataset/) (5 real `SM-S928B` runs including the 8-marker room discovery & mapped test runs, [room_map_8markers.json](dataset/room_map_8markers.json), [experiment_log.csv](dataset/experiment_log.csv), [marker_survey.csv](dataset/marker_survey.csv)) |
 | 6 | **Technical report** | [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md) |
+| 7 | **Demonstration videos** | [Discovery.mp4 (YouTube)](https://youtu.be/V0LR4ghbdsw) · [Test1_Laptop.mp4 (YouTube)](https://youtu.be/ru3CRkljmJs) · [Test1.mp4 (YouTube Shorts)](https://youtube.com/shorts/SkQhgvWc6S0) |
 | 8 | **Final presentation** | [IE415_SLAM_Presentation.pptx](IE415_SLAM_Presentation.pptx) |
+
+## Demonstration Videos
+
+Full live demonstration recordings (matched to the archived datasets and HTML reports in [dataset/](dataset/)):
+
+1. **Discovery Run (`Discovery.mp4` -> `dataset/ie415_live_20261206_211241_847`)**: https://youtu.be/V0LR4ghbdsw  
+   Full indoor room discovery walk (`1,410` frames, `183.52 s`, `34,633` IMU samples) mapping all 8 printed `DICT_4X4_50` ArUco markers (`IDs 10–17`, `0.207 m` edge) and closing the loop back to within `0.308 m`.
+2. **Mapped Run — Laptop Dashboard (`Test1_Laptop.mp4` -> `dataset/ie415_live_20261206_212751_719`)**: https://youtu.be/ru3CRkljmJs  
+   Live FastAPI/WebSocket dashboard showing real-time ARCore baseline vs. ArUco-corrected EKF trajectory, annotated camera frames, and Mahalanobis gating in mapped mode (`room_map_8markers.json`).
+3. **Mapped Run — Phone Capture (`Test1.mp4` -> `dataset/ie415_live_20261206_212751_719`)**: https://youtube.com/shorts/SkQhgvWc6S0  
+   On-device smartphone view during the live `Test1` walk (`572` frames, `72.97 s`, `13,766` IMU samples) with live mini-map (`LivePathView`) feedback.
 
 ## System overview (Option A — Phone–Laptop Live Hybrid + Offline Replay)
 
@@ -109,7 +121,7 @@ Or over the same Wi-Fi network, enter `<laptop-lan-ip>:8000` in the app's server
 
 ## Process an Android run offline
 
-Copy the exported ZIP to the laptop (or replay a curated recording from `dataset/`), then run:
+Copy the exported ZIP to the laptop (or replay a raw-image session from `dataset/`), then run:
 
     python -m slam_pipeline process --session ../dataset/ie415_live_20261205_153243_347 --map ../dataset/ie415_live_20261205_153243_347/discovered_marker_map.json --out ../work/results/run_01
 
@@ -117,7 +129,7 @@ Before processing, check the capture for missing images, tracking loss, timestam
 
     python -m slam_pipeline inspect --session ../dataset/ie415_live_20261205_153243_347
 
-Add --calibration camera_calibration.json if available. Open work/results/run_01/index.html for the report. The output includes:
+Add --calibration camera_calibration.json if available. Open `work/results/run_01/index.html` (or view the pre-generated 8-marker room reports directly at [Discovery_run report](dataset/ie415_live_20261206_211241_847/report/index.html) and [Test1 report](dataset/ie415_live_20261206_212751_719/report/index.html)) for the evaluation outputs:
 
 - trajectory_baseline.csv: ARCore VIO after alignment to the first mapped marker.
 - trajectory_corrected.csv: VIO trajectory with ArUco pose updates.
@@ -129,20 +141,14 @@ The observation CSV also includes each mapped marker's camera-relative 4x4 pose.
 
 To create an initial persistent map from an exploratory run (using ARCore's gravity-aligned `+y` vertical to construct a horizontal `x-y` floor with `+z` up):
 
-    python -m slam_pipeline build-map --session ../work/exploration.zip --out marker_map.json --dictionary DICT_4X4_50 --marker-length-m 0.16 --calibration camera_calibration.json
+    python -m slam_pipeline build-map --session ../dataset/ie415_live_20261205_153243_347 --out marker_map.json --dictionary DICT_4X4_50 --marker-length-m 0.16 --calibration camera_calibration.json
 
-That map aligns to ARCore gravity at the first tracked frame. For final evaluation, replace or validate it using measured marker positions and orientations.
+That map aligns to ARCore gravity at the first tracked frame. For independent metric evaluation against a room CAD/tape reference, supply surveyed marker poses in `marker_map.json`.
 
 To run the automated Python unit and live-server test suite:
 
     cd laptop
     pytest -c pyproject.toml tests -v
-
-To run the included synthetic end-to-end example:
-
-    python -m slam_pipeline demo --out ../work/demo
-
-This produces a browser report and a synthetic ground-truth comparison. It is only a software demonstration, not experimental evidence.
 
 ## Ground truth and experiments
 
@@ -167,6 +173,6 @@ Keep at least one independent reference route or surveyed point out of the corre
 - Phone sessions use a monotonic timestamp for both streams, but each device must be checked. The time-offset estimator needs visible rotation; straight-line data may not excite it enough.
 - A map created from one exploratory run is not surveyed ground truth. Measure marker geometry independently for final evaluation.
 
-See docs/IE415_CONTROL_CONNECTION.md for the state-estimation formulation and docs/DATA_FORMAT.md for the session schema.
-See docs/PROJECT_PLAN.md for requirement traceability, the five experiment protocol, milestone status, and the distinction between course requirements and supplementary research suggestions.
-Use docs/PHONE_RUN_CHECKLIST.md before field capture, docs/marker_survey_template.csv for the room map survey, docs/experiment_log_template.csv to record runs, and docs/FINAL_REPORT_TEMPLATE.md to prepare the report after collecting real data.
+See [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md) for the complete mathematical formulation, real-device experimental results (`R1–R3`, `Discovery_run`, and `Test1`), and failure analysis.
+See [docs/IE415_CONTROL_CONNECTION.md](docs/IE415_CONTROL_CONNECTION.md) for the state-estimation formulation and [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md) for the session schema.
+See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for requirement traceability and milestone status, [docs/PHONE_RUN_CHECKLIST.md](docs/PHONE_RUN_CHECKLIST.md) for field-capture procedures, and [dataset/experiment_log.csv](dataset/experiment_log.csv) / [dataset/marker_survey.csv](dataset/marker_survey.csv) for the recorded experimental logs and marker coordinates.

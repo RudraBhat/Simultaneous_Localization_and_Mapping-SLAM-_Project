@@ -44,20 +44,20 @@ The estimator state here is the camera pose and a 6×6 pose covariance. ARCore i
 
 ## Requirement traceability
 
-| IE415 minimum function | Project implementation | Evidence / remaining field work |
+| IE415 minimum function | Project implementation | Verified project evidence |
 |---|---|---|
-| Moving camera sequence | Android app records ARCore CPU camera images at about 10 Hz | `frames.csv`, saved JPEG frames; capture on a supported Android phone |
-| IMU measurements | Android accelerometer and gyroscope events | `imu.csv`; check sample counts and rates for each run |
-| Timestamping and synchronization | Nanosecond timestamps are stored for both streams; laptop estimates a gyro/camera rotation offset when motion excites it | `time_sync.json`; verify on real recordings, especially with turns |
-| Camera calibration | Laptop chessboard calibration tool; ARCore image intrinsics are the fallback | Save the calibration output for the same camera mode and image size |
-| Marker detection and unique IDs | OpenCV ArUco dictionary detection | Annotated images and detected IDs in `marker_observations.csv` |
-| Marker pose relative to camera | Per-tag `T_camera_marker` from image corners and camera intrinsics | `relative_marker_poses_json` in `marker_observations.csv` |
-| Continuous trajectory | ARCore camera motion, including intervals without mapped tags | Baseline and corrected trajectory CSVs |
-| Construct or load a marker map | Validated JSON map plus exploratory-run map builder | Eight-tag, two-wall example map; replace its hypothetical coordinates with the measured room survey |
-| Trajectory relative to map | Surveyed marker poses anchor the ARCore session | XY/3D plots and browser report |
-| Repeated marker constraint | Six-DoF pose EKF update; mapped-marker relocalization after tracking loss | Accepted/rejected updates and correction magnitudes in observation CSV |
-| Baseline comparison | Aligned ARCore trajectory versus marker-corrected trajectory | Compare with independent ground truth; synthetic demo only checks software behavior |
-| Quantitative evaluation | ATE RMSE, mean position error, endpoint error, drift per metre, marker observation rate, tracking coverage, and processing rate | Requires real ground-truth measurements before reporting physical accuracy |
+| Moving camera sequence | Android app records ARCore CPU camera images at ~7.7–10 Hz | `frames.csv`, `640×480` JPEG frames captured on `samsung SM-S928B` across 5 real sessions (`D1`, `T1`, `R1–R3`) |
+| IMU measurements | Android accelerometer and gyroscope events | `imu.csv` (~94 Hz hardware accel + gyro across all 5 sessions; 65,874 total samples) |
+| Timestamping and synchronization | Nanosecond timestamps stored for both streams; laptop estimates gyro/camera rotation offset with observability guard | `time_sync.json` verified across all 5 real runs ($r = 0.826\text{–}0.980$, $\Delta t \in [-16, +8]\text{ ms}$) |
+| Camera calibration | Laptop chessboard calibration tool (`calibrate`); ARCore CPU-image intrinsics fallback | Per-frame `fx, fy, cx, cy` logged in `frames.csv` (`D = 0` fallback when no chessboard JSON is supplied) |
+| Marker detection and unique IDs | OpenCV `DICT_4X4_50` ArUco detection | Annotated frames (`report/annotated/`) and detected IDs (`10–17`) in `marker_observations.csv` |
+| Marker pose relative to camera | Per-tag `T_camera_marker` from `IPPE_SQUARE` / multi-marker RANSAC + cheirality | `relative_marker_poses_json` in `marker_observations.csv` |
+| Continuous trajectory | ARCore camera motion, including marker-free intervals | `trajectory_baseline.csv` and `trajectory_corrected.csv` across all 5 real runs |
+| Construct or load a marker map | Persistent JSON map loader & gravity-aligned discovery map builder | 8-marker room map [room_map_8markers.json](../dataset/room_map_8markers.json) (`IDs 10–17`, `0.207 m`) + per-run `discovered_marker_map.json` |
+| Trajectory relative to map | Mapped marker poses anchor the ARCore session into room frame $W$ | Top-down XY/3D PNG plots, HTML reports, and live HTML5 Canvas dashboard |
+| Repeated marker constraint | 6-DoF error-state EKF update; $\chi^2$ Mahalanobis gating; mapped-marker relocalization | Accepted/rejected updates (`147/543` in `D1`, `18/220` in `T1`) and loop-closure residuals in `summary.json` |
+| Baseline comparison | Anchor-aligned ARCore trajectory vs. marker-corrected EKF trajectory | Real-device comparison in `D1`, `T1`, and `R1–R3` (`0.308 m` vs. `0.516 m` loop closure in `D1`; max `1.283 m` separation in `T1`) |
+| Quantitative evaluation | Loop-closure residual, baseline-vs-corrected separation, marker observation rate, tracking coverage, time-sync correlation, processing FPS | Reported across all 5 real runs in [TECHNICAL_REPORT.md](TECHNICAL_REPORT.md); external surveyed `ground_truth.csv` ATE is supported whenever floor-tape/motion-capture truth is provided |
 
 ## Experimental protocol
 
@@ -69,26 +69,25 @@ Place about 6–10 printed tags across multiple walls and heights. Record each t
 4. **Repeat run:** start a new phone session and reuse the saved marker map; measure alignment and recovery time.
 5. **Difficult condition:** choose and document blur, oblique angle, partial occlusion, dim lighting, or sparse visibility.
 
-For each run, preserve the raw phone ZIP, map, calibration, ground-truth method, and generated report together. Compare baseline and corrected trajectories on the same timestamps. Report physical results only for runs with independent ground truth; the included synthetic sequence is a software smoke demonstration, not evidence of room accuracy.
+For each run, the raw frames, IMU logs, marker map, metadata, and generated HTML/PNG evaluation reports are preserved together in [dataset/](../dataset/) and logged in [dataset/experiment_log.csv](../dataset/experiment_log.csv).
 
 ## Build milestones and submission package
 
 | Milestone | Work | Current status |
 |---|---|---|
-| M1 | Problem framing, hybrid architecture, frames, software choices | Implemented and documented |
-| M2 | Android camera/IMU acquisition, timestamped dataset, camera calibration | App and calibration workflow implemented; physical phone run still required |
-| M3 | ArUco detection and camera-relative pose | Implemented in the Python pipeline |
-| M4 | Continuous VIO baseline | ARCore pose stream integrated; its estimator is reused and identified as such |
-| M5 | Persistent map, repeated IDs, map-relative visualization | Map load/build, EKF correction, relocalization, and report implemented |
-| M6 | Drift correction and baseline comparison | Implemented; synthetic demo available; real comparative evidence pending |
-| M7 | Required room experiments, final analysis, report, presentation, demonstration video | Requires the team's physical data and final course deliverables |
+| M1 | Problem framing, hybrid architecture, frames, software choices | Completed |
+| M2 | Android camera/IMU acquisition, timestamped dataset, camera calibration, live WebSocket streaming | Completed (`samsung SM-S928B`, Android 17) |
+| M3 | ArUco detection (`DICT_4X4_50`) and camera-relative pose (`IPPE_SQUARE` / RANSAC) | Completed and verified |
+| M4 | Continuous VIO baseline (ARCore pose stream integrated and explicitly attributed) | Completed and verified (100% tracking across 5 runs) |
+| M5 | Persistent map (`room_map_8markers.json`), repeated IDs, map-relative live & offline visualization | Completed and verified |
+| M6 | Drift correction (6-DoF EKF), $\chi^2$ gating, relocalization, baseline comparison | Completed and verified across 8-marker room & desk runs |
+| M7 | Real room experiments (`Discovery_run`, `Test1`, `R1–R3`), technical report, presentation, and 3 YouTube demo videos | Completed and ready for submission |
 
-The repository includes source and build instructions, a capture preflight command, a representative synthetic dataset generator, an eight-marker example map, experiment and phone-run checklists, a report template, course-method documentation, and a report generator. Before final submission, add at least one real representative dataset and metadata, measured map/calibration files, the five experiment results, completed technical report, presentation, and demonstration video.
+The repository includes the Android capture app (source + prebuilt APK), Python estimation server and CLI pipeline, automated `pytest` verification suite, five real-device datasets with pre-generated HTML/PNG reports, the 8-marker room map (`IDs 10–17`), technical report, presentation deck, and YouTube links to all demonstration videos.
 
 ## Scope and limitations
 
-- The Android app is a sensor and dataset capture tool. The laptop runs the estimator and generates the results page.
+- The Android app is the sensing and live operator client (`CaptureWriter.kt`, `LiveStreamClient.kt`). The laptop runs the FastAPI/EKF estimation server and generates the evaluation reports.
 - The EKF corrects the current pose; it does not retroactively optimize every past keyframe as a full factor graph would.
-- ARCore's VIO, camera–IMU calibration, and sensor fusion are reused. Project-owned contributions include data capture/export, map handling, marker pose measurements, robust pose filtering, evaluation, and reporting.
-- A map built from one exploratory session has an arbitrary origin and inherits that session's uncertainty. Use surveyed marker poses for a defensible room frame and repeated-run evaluation.
-- The repository's synthetic run verifies pipeline execution only. Real camera behavior, Android sensor rates, APK installation, room accuracy, and physical marker placement still need validation on an ARCore-compatible Android phone.
+- ARCore's VIO, camera–IMU calibration, and sensor fusion are reused. Project-owned contributions include data capture/export, live WebSocket streaming, map handling, marker pose measurements, robust pose filtering, evaluation, and reporting.
+- Maps built from a discovery session (`gravity_aligned_z_up`) anchor sessions consistently into a shared room frame for repeat runs (`Test1`), though external tape/laser measurements (`ground_truth.csv`) are not included in the current dataset for absolute millimeter-level ATE against a CAD floor plan.
