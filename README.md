@@ -34,14 +34,15 @@ Markers support the continuous estimator; they do not replace it. During marker-
 
 ## Demonstration Videos
 
-Full live demonstration recordings (matched to the archived datasets and HTML reports in [dataset/](dataset/)):
+Click a preview to watch its live recording. The videos correspond to the archived datasets and HTML reports in [dataset/](dataset/).
 
-1. **Discovery Run (`Discovery.mp4` -> `dataset/ie415_live_20261206_211241_847`)**: https://youtu.be/V0LR4ghbdsw  
-   Full indoor room discovery walk (`1,410` frames, `183.52 s`, `34,633` IMU samples) mapping all 8 printed `DICT_4X4_50` ArUco markers (`IDs 10–17`, `0.207 m` edge) and closing the loop back to within `0.308 m`.
-2. **Mapped Run — Laptop Dashboard (`Test1_Laptop.mp4` -> `dataset/ie415_live_20261206_212751_719`)**: https://youtu.be/ru3CRkljmJs  
-   Live FastAPI/WebSocket dashboard showing real-time ARCore baseline vs. ArUco-corrected EKF trajectory, annotated camera frames, and Mahalanobis gating in mapped mode (`room_map_8markers.json`).
-3. **Mapped Run — Phone Capture (`Test1.mp4` -> `dataset/ie415_live_20261206_212751_719`)**: https://youtube.com/shorts/SkQhgvWc6S0  
-   On-device smartphone view during the live `Test1` walk (`572` frames, `72.97 s`, `13,766` IMU samples) with live mini-map (`LivePathView`) feedback.
+| Discovery run | Laptop dashboard — mapped run | Phone capture — mapped run |
+|---|---|---|
+| [![Watch the Discovery run](https://img.youtube.com/vi/V0LR4ghbdsw/hqdefault.jpg)](https://youtu.be/V0LR4ghbdsw) | [![Watch the laptop dashboard run](https://img.youtube.com/vi/ru3CRkljmJs/hqdefault.jpg)](https://youtu.be/ru3CRkljmJs) | [![Watch the phone capture](https://img.youtube.com/vi/SkQhgvWc6S0/hqdefault.jpg)](https://youtube.com/shorts/SkQhgvWc6S0) |
+
+- **Discovery run:** 8-marker room discovery walk (`1,410` frames, `183.52 s`, `34,633` IMU samples); the corrected trajectory ends `0.308 m` from its start.
+- **Laptop dashboard:** Live FastAPI/WebSocket view of the mapped run, including the ARCore baseline, EKF-corrected path, camera detections, and update gating.
+- **Phone capture:** On-device view of the mapped run (`572` frames, `72.97 s`, `13,766` IMU samples) with the live mini-map (`LivePathView`).
 
 ## System overview (Option A — Phone–Laptop Live Hybrid + Offline Replay)
 
